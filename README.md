@@ -846,6 +846,10 @@ Other shared configurations:
 - `Dry Run CurseForge Publish Selected`
 - `Publish All Resource Packs to CurseForge`
 - `Publish Selected Resource Packs to CurseForge`
+- `Dry Run Selected Resource Packs to Both Platforms`
+- `Publish Selected Resource Packs to Both Platforms`
+
+The combined actions use one pack, Minecraft version, and release version selection for both platforms. The dry run previews existing ZIPs from the archive or build directory. The publish action builds missing ZIPs, prepares both upload plans, and asks for one confirmation before uploading.
 
 These configurations run the repository's PowerShell scripts. Build prompts follow the table above; publishing configurations prompt for their configured pack, version, project, release version, and token inputs.
 

@@ -10,6 +10,9 @@ param(
     [switch]$SkipBuild,
     [switch]$Publish,
     [switch]$Yes,
+    [switch]$PrepareOnly,
+    [hashtable]$PublishPlan,
+    [hashtable]$SharedZips,
     [switch]$CheckRemote,
     [switch]$Republish,
     [switch]$PromptForToken,
@@ -1094,84 +1097,117 @@ if (-not $config.ContainsKey('Versions') -or @($config.Versions).Count -eq 0) {
 
 $config['Versions'] = @($config.Versions | ForEach-Object { Normalize-VersionConfig -VersionConfig $_ })
 
-if ($PromptForPack -and $Pack) {
-    throw 'Use either -Pack or -PromptForPack, not both.'
+if ($PrepareOnly -and $null -eq $PublishPlan) {
+    throw '-PrepareOnly requires -PublishPlan.'
 }
 
-if ($PromptForVersion -and $Version) {
-    throw 'Use either -Version or -PromptForVersion, not both.'
-}
-
-$hasChangelog = $PSBoundParameters.ContainsKey('Changelog')
-$hasChangelogFile = $PSBoundParameters.ContainsKey('ChangelogFile')
-if (([int]$hasChangelog + [int]$hasChangelogFile + [int][bool]$PromptForChangelog) -gt 1) {
-    throw 'Use only one of -Changelog, -ChangelogFile, or -PromptForChangelog.'
-}
-$overrideChangelog = $hasChangelog -or $hasChangelogFile -or $PromptForChangelog
-if ($hasChangelogFile) {
-    $Changelog = Get-Content -LiteralPath $ChangelogFile -Raw -Encoding UTF8
-}
-elseif ($PromptForChangelog) {
-    $Changelog = Read-Host 'Changelog override (press Enter for empty notes)'
-}
-
-if ($PromptForReleaseVersion -and $PSBoundParameters.ContainsKey('ReleaseVersion')) {
-    throw 'Use either -ReleaseVersion or -PromptForReleaseVersion, not both.'
-}
-
-if ($PromptForPack) {
-    $Pack = @(Read-RequestedPackNames -RepoRoot $repoRoot -Config $config)
-}
-
-if ($PromptForVersion) {
-    $Version = @(Read-RequestedVersions -Config $config)
-}
-
-if ($Version) {
-    $Version = @(Expand-RequestedVersionSelection -InputValue ($Version -join ',') -Config $config)
-}
-
-$releaseVersionOverride = $null
-if ($PromptForReleaseVersion) {
-    Write-Host ''
-    Write-Host "Enter the release version for this upload run, such as '1.0.0'."
-    Write-Host "The Minecraft version is added automatically, producing values like '1.0.0-mc26.3'."
-    $releaseVersionInput = Read-Host 'Release version'
-    if (-not [string]::IsNullOrWhiteSpace($releaseVersionInput)) {
-        $releaseVersionOverride = $releaseVersionInput.Trim()
-    }
-}
-elseif ($PSBoundParameters.ContainsKey('ReleaseVersion')) {
-    if ([string]::IsNullOrWhiteSpace($ReleaseVersion)) {
-        throw 'ReleaseVersion cannot be empty.'
+if ($PrepareOnly -or $null -eq $PublishPlan) {
+    if ($PromptForPack -and $Pack) {
+        throw 'Use either -Pack or -PromptForPack, not both.'
     }
 
-    $releaseVersionOverride = $ReleaseVersion.Trim()
-}
-
-$packDirectories = Get-PackDirectories -RepoRoot $repoRoot -Config $config -RequestedPackNames $Pack
-$selectedVersions = @($config.Versions | Where-Object { $_.Enabled })
-if ($Version) {
-    $lookup = @{}
-    foreach ($requested in $Version) {
-        $lookup[$requested] = $true
+    if ($PromptForVersion -and $Version) {
+        throw 'Use either -Version or -PromptForVersion, not both.'
     }
 
-    $selectedVersions = @($selectedVersions | Where-Object { $lookup.ContainsKey($_.Id) })
-    if ($selectedVersions.Count -ne $lookup.Keys.Count) {
-        $foundIds = @($selectedVersions | ForEach-Object { $_.Id })
-        $missing = @($lookup.Keys | Where-Object { $_ -notin $foundIds })
-        throw "Unknown version id(s): $($missing -join ', ')"
+    $hasChangelog = $PSBoundParameters.ContainsKey('Changelog')
+    $hasChangelogFile = $PSBoundParameters.ContainsKey('ChangelogFile')
+    if (([int]$hasChangelog + [int]$hasChangelogFile + [int][bool]$PromptForChangelog) -gt 1) {
+        throw 'Use only one of -Changelog, -ChangelogFile, or -PromptForChangelog.'
     }
-}
+    $overrideChangelog = $hasChangelog -or $hasChangelogFile -or $PromptForChangelog
+    if ($hasChangelogFile) {
+        $Changelog = Get-Content -LiteralPath $ChangelogFile -Raw -Encoding UTF8
+    }
+    elseif ($PromptForChangelog) {
+        $Changelog = Read-Host 'Changelog override (press Enter for empty notes)'
+    }
 
-$projectOverrides = @{}
-if ($PromptForProject) {
+    if ($PromptForReleaseVersion -and $PSBoundParameters.ContainsKey('ReleaseVersion')) {
+        throw 'Use either -ReleaseVersion or -PromptForReleaseVersion, not both.'
+    }
+
+    if ($PromptForPack) {
+        $Pack = @(Read-RequestedPackNames -RepoRoot $repoRoot -Config $config)
+    }
+
+    if ($PromptForVersion) {
+        $Version = @(Read-RequestedVersions -Config $config)
+    }
+
+    if ($Version) {
+        $Version = @(Expand-RequestedVersionSelection -InputValue ($Version -join ',') -Config $config)
+    }
+
+    $releaseVersionOverride = $null
+    if ($PromptForReleaseVersion) {
+        Write-Host ''
+        Write-Host "Enter the release version for this upload run, such as '1.0.0'."
+        Write-Host "The Minecraft version is added automatically, producing values like '1.0.0-mc26.3'."
+        $releaseVersionInput = Read-Host 'Release version'
+        if (-not [string]::IsNullOrWhiteSpace($releaseVersionInput)) {
+            $releaseVersionOverride = $releaseVersionInput.Trim()
+        }
+    }
+    elseif ($PSBoundParameters.ContainsKey('ReleaseVersion')) {
+        if ([string]::IsNullOrWhiteSpace($ReleaseVersion)) {
+            throw 'ReleaseVersion cannot be empty.'
+        }
+
+        $releaseVersionOverride = $ReleaseVersion.Trim()
+    }
+
+    $packDirectories = Get-PackDirectories -RepoRoot $repoRoot -Config $config -RequestedPackNames $Pack
+    $selectedVersions = @($config.Versions | Where-Object { $_.Enabled })
+    if ($Version) {
+        $lookup = @{}
+        foreach ($requested in $Version) {
+            $lookup[$requested] = $true
+        }
+
+        $selectedVersions = @($selectedVersions | Where-Object { $lookup.ContainsKey($_.Id) })
+        if ($selectedVersions.Count -ne $lookup.Keys.Count) {
+            $foundIds = @($selectedVersions | ForEach-Object { $_.Id })
+            $missing = @($lookup.Keys | Where-Object { $_ -notin $foundIds })
+            throw "Unknown version id(s): $($missing -join ', ')"
+        }
+    }
+
+    $projectOverrides = @{}
+    if ($PromptForProject -or $PrepareOnly) {
+        foreach ($packDirectory in $packDirectories) {
+            $packOptions = Get-PackBuildOptions -PackDirectory $packDirectory -Config $config
+            $curseforge = Get-PackCurseForgeConfig -PackName $packDirectory.Name -PackOptions $packOptions
+            if ($null -eq $curseforge) {
+                continue
+            }
+
+            $savedPackState = Get-LocalCurseForgePackState -State $localCurseForgeState -PackName $packDirectory.Name
+            $savedProjectId = [string](Get-HashtableValueOrDefault -Table $savedPackState -Key 'ProjectId' -DefaultValue '')
+            if (-not [string]::IsNullOrWhiteSpace($savedProjectId)) {
+                $curseforge.ProjectId = $savedProjectId
+            }
+
+            if (-not $PromptForProject -and -not [string]::IsNullOrWhiteSpace($curseforge.ProjectId)) {
+                continue
+            }
+            $projectOverrides[$packDirectory.Name] = Read-RequestedCurseForgeProjectReference -PackName $packDirectory.Name -DefaultProjectReference ([string]$curseforge.ProjectId)
+        }
+    }
+
+    $uploadItems = New-Object System.Collections.Generic.List[object]
+    $buildRoot = Resolve-FullPath -BasePath $repoRoot -Path ([string]$config.BuildRoot)
+    $packageNameTemplate = [string]$config.PackageNameTemplate
+
     foreach ($packDirectory in $packDirectories) {
         $packOptions = Get-PackBuildOptions -PackDirectory $packDirectory -Config $config
         $curseforge = Get-PackCurseForgeConfig -PackName $packDirectory.Name -PackOptions $packOptions
         if ($null -eq $curseforge) {
+            Write-Host "Skipping $($packDirectory.Name): CurseForge.Enabled is false."
             continue
+        }
+        if ($releaseVersionOverride) {
+            $curseforge.ReleaseVersion = $releaseVersionOverride
         }
 
         $savedPackState = Get-LocalCurseForgePackState -State $localCurseForgeState -PackName $packDirectory.Name
@@ -1180,147 +1216,140 @@ if ($PromptForProject) {
             $curseforge.ProjectId = $savedProjectId
         }
 
-        $projectOverrides[$packDirectory.Name] = Read-RequestedCurseForgeProjectReference -PackName $packDirectory.Name -DefaultProjectReference ([string]$curseforge.ProjectId)
-    }
-}
-
-$uploadItems = New-Object System.Collections.Generic.List[object]
-$buildRoot = Resolve-FullPath -BasePath $repoRoot -Path ([string]$config.BuildRoot)
-$packageNameTemplate = [string]$config.PackageNameTemplate
-
-foreach ($packDirectory in $packDirectories) {
-    $packOptions = Get-PackBuildOptions -PackDirectory $packDirectory -Config $config
-    $curseforge = Get-PackCurseForgeConfig -PackName $packDirectory.Name -PackOptions $packOptions
-    if ($null -eq $curseforge) {
-        Write-Host "Skipping $($packDirectory.Name): CurseForge.Enabled is false."
-        continue
-    }
-    if ($releaseVersionOverride) {
-        $curseforge.ReleaseVersion = $releaseVersionOverride
-    }
-
-    $savedPackState = Get-LocalCurseForgePackState -State $localCurseForgeState -PackName $packDirectory.Name
-    $savedProjectId = [string](Get-HashtableValueOrDefault -Table $savedPackState -Key 'ProjectId' -DefaultValue '')
-    if (-not [string]::IsNullOrWhiteSpace($savedProjectId)) {
-        $curseforge.ProjectId = $savedProjectId
-    }
-
-    if ($projectOverrides.ContainsKey($packDirectory.Name)) {
-        $curseforge.ProjectId = [string]$projectOverrides[$packDirectory.Name]
-    }
-
-    $packSelectedVersions = @(Get-PackSelectedVersions -PackDirectory $packDirectory -Config $config -GloballySelectedVersions $selectedVersions)
-    if ($packSelectedVersions.Count -eq 0) { continue }
-    $releaseChangelog = if ($overrideChangelog) { [string]$Changelog } else {
-        Read-PackReleaseChangelog -Directory $packDirectory.FullName -Release $curseforge.ReleaseVersion
-    }
-    if ($Build -and -not $SkipBuild) {
-        $missing = @($packSelectedVersions | Where-Object {
-            $name = Convert-Tokens -Value $packageNameTemplate -Tokens @{ PackName = $packDirectory.Name; PackDisplayName = (Get-ReleasePackDisplayName -PackDirectory $packDirectory -PackOptions $packOptions); VersionId = $_.Id }
-            $expected = Join-Path (Join-Path $buildRoot $packDirectory.Name) "$name.zip"
-            $found = Find-PackBuildZip -BuildZipPath $expected -MinecraftVersion $_.Id
-            $release = $curseforge.ReleaseVersion
-            $archived = Get-ReleaseArchiveZip -Directory (Join-Path (Join-Path $archiveRootPath $packDirectory.Name) $release) -PackName $packDirectory.Name -ReleaseVersion $release -MinecraftVersion $_.Id
-            -not (Test-Path -LiteralPath $found -PathType Leaf) -and $null -eq $archived
-        })
-        if ($missing.Count) {
-            & (Join-Path $PSScriptRoot 'build-texture-packs.ps1') -ConfigPath $ConfigPath -Pack $packDirectory.Name -Version @($missing | ForEach-Object { $_.Id }) | Out-Host
-            if (-not $?) { throw "Build failed for '$($packDirectory.Name)'." }
-        }
-    }
-    foreach ($versionConfig in $packSelectedVersions) {
-        $minecraftVersion = [string]$versionConfig.Id
-        $tokens = @{
-            PackName = $packDirectory.Name
-            PackDisplayName = Get-ReleasePackDisplayName -PackDirectory $packDirectory -PackOptions $packOptions
-            VersionId = $minecraftVersion
-            MinecraftVersion = $minecraftVersion
-            ReleaseVersion = $curseforge.ReleaseVersion
+        if ($projectOverrides.ContainsKey($packDirectory.Name)) {
+            $curseforge.ProjectId = [string]$projectOverrides[$packDirectory.Name]
         }
 
-        $packageBaseName = Convert-Tokens -Value $packageNameTemplate -Tokens @{
-            PackName = $packDirectory.Name
-            PackDisplayName = $tokens.PackDisplayName
-            VersionId = $minecraftVersion
+        $packSelectedVersions = @(Get-PackSelectedVersions -PackDirectory $packDirectory -Config $config -GloballySelectedVersions $selectedVersions)
+        if ($packSelectedVersions.Count -eq 0) { continue }
+        $releaseChangelog = if ($overrideChangelog) { [string]$Changelog } else {
+            Read-PackReleaseChangelog -Directory $packDirectory.FullName -Release $curseforge.ReleaseVersion
         }
-        $zipPath = Join-Path -Path (Join-Path -Path $buildRoot -ChildPath $packDirectory.Name) -ChildPath "$packageBaseName.zip"
+        if ($Build -and -not $SkipBuild) {
+            $missing = @($packSelectedVersions | Where-Object {
+                $name = Convert-Tokens -Value $packageNameTemplate -Tokens @{ PackName = $packDirectory.Name; PackDisplayName = (Get-ReleasePackDisplayName -PackDirectory $packDirectory -PackOptions $packOptions); VersionId = $_.Id }
+                $expected = Join-Path (Join-Path $buildRoot $packDirectory.Name) "$name.zip"
+                $found = Find-PackBuildZip -BuildZipPath $expected -MinecraftVersion $_.Id
+                $release = $curseforge.ReleaseVersion
+                $archived = Get-ReleaseArchiveZip -Directory (Join-Path (Join-Path $archiveRootPath $packDirectory.Name) $release) -PackName $packDirectory.Name -ReleaseVersion $release -MinecraftVersion $_.Id
+                -not (Test-Path -LiteralPath $found -PathType Leaf) -and $null -eq $archived
+            })
+            if ($missing.Count) {
+                & (Join-Path $PSScriptRoot 'build-texture-packs.ps1') -ConfigPath $ConfigPath -Pack $packDirectory.Name -Version @($missing | ForEach-Object { $_.Id }) | Out-Host
+                if (-not $?) { throw "Build failed for '$($packDirectory.Name)'." }
+            }
+        }
+        foreach ($versionConfig in $packSelectedVersions) {
+            $minecraftVersion = [string]$versionConfig.Id
+            $tokens = @{
+                PackName = $packDirectory.Name
+                PackDisplayName = Get-ReleasePackDisplayName -PackDirectory $packDirectory -PackOptions $packOptions
+                VersionId = $minecraftVersion
+                MinecraftVersion = $minecraftVersion
+                ReleaseVersion = $curseforge.ReleaseVersion
+            }
 
-        $versionNumber = Convert-PublishVersionNumber (Convert-Tokens -Value $curseforge.VersionNumberTemplate -Tokens $tokens)
-        $versionName = Convert-Tokens -Value $curseforge.NameTemplate -Tokens $tokens
-        $gameVersionNames = @($curseforge.GameVersionNameTemplates | ForEach-Object {
-            Convert-Tokens -Value ([string]$_) -Tokens $tokens
-        })
+            $packageBaseName = Convert-Tokens -Value $packageNameTemplate -Tokens @{
+                PackName = $packDirectory.Name
+                PackDisplayName = $tokens.PackDisplayName
+                VersionId = $minecraftVersion
+            }
+            $zipPath = Join-Path -Path (Join-Path -Path $buildRoot -ChildPath $packDirectory.Name) -ChildPath "$packageBaseName.zip"
 
-        $item = [pscustomobject]@{
-            PackDisplayName = $tokens.PackDisplayName
-            PackName = $packDirectory.Name
-            ProjectId = $curseforge.ProjectId
-            MinecraftVersion = $minecraftVersion
-            ReleaseVersion = $curseforge.ReleaseVersion
-            VersionNumber = $versionNumber
-            VersionName = $versionName
-            PublishTemplates = @{ VersionNumber = $curseforge.VersionNumberTemplate; VersionName = $curseforge.NameTemplate }
-            Changelog = $releaseChangelog
-            ReleaseType = $curseforge.ReleaseType
-            ChangelogType = if ($overrideChangelog) { $curseforge.ChangelogType } else { 'markdown' }
-            ManualRelease = $curseforge.ManualRelease
-            GameVersionNames = @($gameVersionNames)
-            DependenciesConfigured = $curseforge.DependenciesConfigured
-            Dependencies = @(Get-CurseForgeDependencies -Dependencies $curseforge.Dependencies -PackName $packDirectory.Name -VersionConfig $versionConfig -VersionOrder (Get-VersionOrderLookup -Config $config))
-            ZipPath = $zipPath
-            ZipSource = ''
-            Token = ''
+            $versionNumber = Convert-PublishVersionNumber (Convert-Tokens -Value $curseforge.VersionNumberTemplate -Tokens $tokens)
+            $versionName = Convert-Tokens -Value $curseforge.NameTemplate -Tokens $tokens
+            $gameVersionNames = @($curseforge.GameVersionNameTemplates | ForEach-Object {
+                Convert-Tokens -Value ([string]$_) -Tokens $tokens
+            })
+
+            $item = [pscustomobject]@{
+                PackDisplayName = $tokens.PackDisplayName
+                PackName = $packDirectory.Name
+                ProjectId = $curseforge.ProjectId
+                MinecraftVersion = $minecraftVersion
+                ReleaseVersion = $curseforge.ReleaseVersion
+                VersionNumber = $versionNumber
+                VersionName = $versionName
+                PublishTemplates = @{ VersionNumber = $curseforge.VersionNumberTemplate; VersionName = $curseforge.NameTemplate }
+                Changelog = $releaseChangelog
+                ReleaseType = $curseforge.ReleaseType
+                ChangelogType = if ($overrideChangelog) { $curseforge.ChangelogType } else { 'markdown' }
+                ManualRelease = $curseforge.ManualRelease
+                GameVersionNames = @($gameVersionNames)
+                DependenciesConfigured = $curseforge.DependenciesConfigured
+                Dependencies = @(Get-CurseForgeDependencies -Dependencies $curseforge.Dependencies -PackName $packDirectory.Name -VersionConfig $versionConfig -VersionOrder (Get-VersionOrderLookup -Config $config))
+                ZipPath = $zipPath
+                ZipSource = ''
+                Token = ''
+            }
+
+            $zipKey = "$($item.PackName)|$($item.ReleaseVersion)|$minecraftVersion"
+            if ($null -ne $SharedZips -and $SharedZips.ContainsKey($zipKey)) {
+                $resolvedZip = $SharedZips[$zipKey]
+            }
+            else {
+                $resolvedZip = Resolve-PublishZipPath -Item $item -BuildZipPath $zipPath -ArchiveRootPath $archiveRootPath -ConfigPath $ConfigPath -ShouldBuildIfMissing ([bool]($Build -and -not $SkipBuild))
+                if ($null -ne $SharedZips) { $SharedZips[$zipKey] = $resolvedZip }
+            }
+            $item.ZipPath = [string]$resolvedZip.Path
+            $item.ZipSource = [string]$resolvedZip.Source
+            Assert-ValidUploadItem -Item $item
+            $uploadItems.Add($item) | Out-Null
+        }
+    }
+
+    $uploadItems = @(Merge-PackUploadItems -Items @($uploadItems.ToArray()) -Config $config)
+
+    if ($uploadItems.Count -eq 0) {
+        Write-Host 'No CurseForge upload items were selected.'
+        if ($PrepareOnly) { $PublishPlan.Items = @() }
+        return
+    }
+
+    $token = ''
+    if (-not $PromptForToken -or $PrepareOnly) {
+        $token = [Environment]::GetEnvironmentVariable($TokenEnvironmentVariable, 'Process')
+        if ([string]::IsNullOrWhiteSpace($token)) {
+            $token = [Environment]::GetEnvironmentVariable($TokenEnvironmentVariable, 'User')
+        }
+        if ([string]::IsNullOrWhiteSpace($token)) {
+            $token = [Environment]::GetEnvironmentVariable($TokenEnvironmentVariable, 'Machine')
+        }
+    }
+
+    foreach ($item in $uploadItems) {
+        if (-not [string]::IsNullOrWhiteSpace($token)) {
+            $item.Token = $token
+            continue
         }
 
-        $resolvedZip = Resolve-PublishZipPath -Item $item -BuildZipPath $zipPath -ArchiveRootPath $archiveRootPath -ConfigPath $ConfigPath -ShouldBuildIfMissing ([bool]($Build -and -not $SkipBuild))
-        $item.ZipPath = [string]$resolvedZip.Path
-        $item.ZipSource = [string]$resolvedZip.Source
-        Assert-ValidUploadItem -Item $item
-        $uploadItems.Add($item) | Out-Null
+        $savedPackState = Get-LocalCurseForgePackState -State $localCurseForgeState -PackName $item.PackName
+        $savedToken = [string](Get-HashtableValueOrDefault -Table $savedPackState -Key 'Token' -DefaultValue '')
+        if (-not [string]::IsNullOrWhiteSpace($savedToken)) {
+            $item.Token = $savedToken
+        }
+    }
+
+    $missingTokenItems = @($uploadItems | Where-Object { [string]::IsNullOrWhiteSpace($_.Token) })
+    if ($PromptForToken -and $missingTokenItems.Count -gt 0) {
+        $token = Read-PlainTextSecret -Prompt 'Enter CurseForge token'
+        foreach ($item in $missingTokenItems) {
+            $item.Token = $token
+        }
+    }
+
+    if ($Publish -and @($uploadItems | Where-Object { [string]::IsNullOrWhiteSpace($_.Token) }).Count -gt 0) {
+        throw "Publishing requires a CurseForge token from -PromptForToken, the $TokenEnvironmentVariable environment variable, or $LocalCurseForgeStatePath."
+    }
+
+    if ($PrepareOnly) {
+        $PublishPlan.Items = $uploadItems
+        return
     }
 }
-
-$uploadItems = @(Merge-PackUploadItems -Items @($uploadItems.ToArray()) -Config $config)
-
-if ($uploadItems.Count -eq 0) {
-    Write-Host 'No CurseForge upload items were selected.'
-    exit 0
-}
-
-$token = ''
-if (-not $PromptForToken) {
-    $token = [Environment]::GetEnvironmentVariable($TokenEnvironmentVariable, 'Process')
-    if ([string]::IsNullOrWhiteSpace($token)) {
-        $token = [Environment]::GetEnvironmentVariable($TokenEnvironmentVariable, 'User')
-    }
-    if ([string]::IsNullOrWhiteSpace($token)) {
-        $token = [Environment]::GetEnvironmentVariable($TokenEnvironmentVariable, 'Machine')
-    }
-}
-
-foreach ($item in $uploadItems) {
-    if (-not [string]::IsNullOrWhiteSpace($token)) {
-        $item.Token = $token
-        continue
-    }
-
-    $savedPackState = Get-LocalCurseForgePackState -State $localCurseForgeState -PackName $item.PackName
-    $savedToken = [string](Get-HashtableValueOrDefault -Table $savedPackState -Key 'Token' -DefaultValue '')
-    if (-not [string]::IsNullOrWhiteSpace($savedToken)) {
-        $item.Token = $savedToken
-    }
-}
-
-$missingTokenItems = @($uploadItems | Where-Object { [string]::IsNullOrWhiteSpace($_.Token) })
-if ($PromptForToken -and $missingTokenItems.Count -gt 0) {
-    $token = Read-PlainTextSecret -Prompt 'Enter CurseForge token'
-    foreach ($item in $missingTokenItems) {
-        $item.Token = $token
-    }
-}
-
-if ($Publish -and @($uploadItems | Where-Object { [string]::IsNullOrWhiteSpace($_.Token) }).Count -gt 0) {
-    throw "Publishing requires a CurseForge token from -PromptForToken, the $TokenEnvironmentVariable environment variable, or $LocalCurseForgeStatePath."
+else {
+    $uploadItems = @($PublishPlan.Items)
+    if ($uploadItems.Count -eq 0) { return }
 }
 
 if ($Publish -and -not $Yes) {
@@ -1340,6 +1369,10 @@ if ($CheckRemote) {
 $summary = New-Object System.Collections.Generic.List[object]
 
 foreach ($item in $uploadItems) {
+    if ($null -ne $SharedZips -and $SharedZips.ContainsKey($item.ZipPath)) {
+        $item.ZipPath = [string]$SharedZips[$item.ZipPath].Path
+        $item.ZipSource = 'archive'
+    }
     $alreadyExists = Test-LocalCurseForgeVersionPublished -State $localCurseForgeState -Item $item
 
     if ($alreadyExists -and -not $Republish) {
@@ -1377,6 +1410,18 @@ foreach ($item in $uploadItems) {
     try {
         $createdVersion = Publish-CurseForgeVersion -Client $client -Item $item
     }
+    catch {
+        if ($null -eq $PublishPlan) { throw }
+        Write-Warning "Upload failed for $($item.PackName) $($item.VersionNumber): $($_.Exception.Message)"
+        $summary.Add([pscustomobject]@{
+            Pack = $item.PackName
+            MinecraftVersion = $item.MinecraftVersion
+            VersionNumber = $item.VersionNumber
+            ZipSource = $item.ZipSource
+            Action = 'failed'
+        }) | Out-Null
+        continue
+    }
     finally {
         $client.Dispose()
         $item.ZipPath = $originalZipPath
@@ -1394,6 +1439,9 @@ foreach ($item in $uploadItems) {
         Save-LocalCurseForgePackState -State $localCurseForgeState -StatePath $localCurseForgeStateFullPath -PackName $item.PackName -ProjectId $item.ProjectId -Token ([string]$item.Token) -VersionNumber $member.VersionNumber -MinecraftVersion $member.MinecraftVersion -FileId $(if ($createdVersion) { [string]$createdVersion.id } else { '' })
     }
     $archivePath = Move-UploadedZipToArchive -Item $item -ArchiveRootPath $archiveRootPath
+    if ($null -ne $SharedZips) {
+        $SharedZips[$originalZipPath] = @{ Path = $archivePath }
+    }
     foreach ($pending in $uploadItems) {
         if ($pending.ZipPath -eq $originalZipPath) { $pending.ZipPath = $archivePath; $pending.ZipSource = 'archive' }
     }
@@ -1413,7 +1461,11 @@ Write-Host ''
 Write-Host 'CurseForge publish summary:'
 $summary | Format-Table -AutoSize
 
-if (-not $Publish) {
+if ($summary | Where-Object { $_.Action -eq 'failed' }) {
+    throw 'One or more CurseForge uploads failed.'
+}
+
+if (-not $Publish -and $null -eq $PublishPlan) {
     Write-Host ''
     Write-Host 'No files were uploaded. Re-run with -Publish to create CurseForge versions.'
 }
