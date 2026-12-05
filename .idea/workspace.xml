@@ -4,9 +4,99 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="69da52cd-7463-4c66-9153-40bdcaaf6a07" name="Changes" comment="Anti-Duplication logic to make sure no files are rejected">
+    <list default="true" id="69da52cd-7463-4c66-9153-40bdcaaf6a07" name="Changes" comment="Added Modrinth pack testing">
+      <change afterPath="$PROJECT_DIR$/.idea/claudeCodeTabState.xml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/.idea/runConfigurations/Add Changelog.xml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/.idea/runConfigurations/Remove Changelog.xml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.17.x.zip" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.18.x.zip" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.18.x.zip.versions.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.19-1.19.2.zip" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.19-1.19.2.zip.versions.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.19.3.zip" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.19.3.zip.versions.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.19.4.zip" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.19.4.zip.versions.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.20-1.20.1.zip" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.20-1.20.1.zip.versions.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.20.2.zip" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.20.2.zip.versions.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.20.3-1.20.4.zip" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.20.3-1.20.4.zip.versions.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.20.5-1.20.6.zip" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.20.5-1.20.6.zip.versions.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.21-1.21.1.zip" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.21-1.21.1.zip.versions.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.21.11.zip" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.21.11.zip.versions.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.21.2-1.21.3.zip" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.21.2-1.21.3.zip.versions.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.21.4.zip" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.21.4.zip.versions.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.21.5.zip" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.21.5.zip.versions.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.21.6.zip" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.21.6.zip.versions.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.21.7-1.21.8.zip" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.21.7-1.21.8.zip.versions.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.21.9-1.21.10.zip" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.21.9-1.21.10.zip.versions.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC26.1.x.zip" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC26.1.x.zip.versions.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC26.2.zip" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC26.2.zip.versions.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC26.3.zip" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC26.3.zip.versions.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/artemis_enhanced_visuals/changelog.md" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/resource_packs/alternative_birch_leaves/changelog.md" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/resource_packs/alternative_end_rod/changelog.md" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/resource_packs/alternative_mud_color/changelog.md" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/resource_packs/alternative_nether_portal_color/changelog.md" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/resource_packs/alternative_ores/changelog.md" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/resource_packs/amethyst_to_jade/changelog.md" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/resource_packs/better_cake_slices/changelog.md" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/resource_packs/better_candles/changelog.md" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/resource_packs/better_carpets/changelog.md" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/resource_packs/better_grass/changelog.md" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/resource_packs/better_moss/changelog.md" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/resource_packs/bushy_leaves_enhanced/changelog.md" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/resource_packs/flowering_lily_pads/changelog.md" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/resource_packs/flowering_oak_leaves/changelog.md" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/resource_packs/nuggets_to_coins/changelog.md" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/resource_packs/swords_to_lightsabers/changelog.md" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/resource_packs/vanilla_lavender/changelog.md" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/resource_packs/vanilla_lavender_enhanced/changelog.md" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/scripts/changelog-editor.ps1" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/scripts/edit-pack-changelog.ps1" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/scripts/import-jade-textures.ps1" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/scripts/pack-changelog.ps1" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/runConfigurations/Publish All Resource Packs to CurseForge.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/runConfigurations/Publish All Resource Packs to CurseForge.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/runConfigurations/Publish All Resource Packs to Modrinth.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/runConfigurations/Publish All Resource Packs to Modrinth.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/runConfigurations/Publish Selected Resource Packs to CurseForge.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/runConfigurations/Publish Selected Resource Packs to CurseForge.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/runConfigurations/Publish Selected Resource Packs to Modrinth.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/runConfigurations/Publish Selected Resource Packs to Modrinth.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/README.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/build/alternative_ores/alternative_ores-1.16.5.zip" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/build/alternative_ores/alternative_ores-1.16.5.zip.versions.json" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/build/alternative_ores/alternative_ores-1.20.1.zip" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/build/alternative_ores/alternative_ores-1.20.1.zip.versions.json" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/build/better_moss/better_moss-1.17.x.zip" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/build/better_moss/better_moss-1.17.x.zip.versions.json" beforeDir="false" afterPath="$PROJECT_DIR$/archive/amethyst_to_jade/1.1.0/Amethyst to Jade 1.1.0 MC1.17.x.zip.versions.json" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/build/better_moss/better_moss-1.21.1.zip" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/build/better_moss/better_moss-1.21.1.zip.versions.json" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/build/bushy_leaves_enhanced/bushy_leaves_enhanced-1.21.1.zip" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/build/bushy_leaves_enhanced/bushy_leaves_enhanced-1.21.1.zip.versions.json" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/build/test-profiles/minecraft-1.16.5-fabric.mrpack" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/build/test-profiles/minecraft-1.17.1.mrpack" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/build/test-profiles/minecraft-1.20.1-forge.mrpack" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/build/test-profiles/minecraft-1.21.1-neoforge.mrpack" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/scripts/build-texture-packs.ps1" beforeDir="false" afterPath="$PROJECT_DIR$/scripts/build-texture-packs.ps1" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/scripts/combined-pack-support.ps1" beforeDir="false" afterPath="$PROJECT_DIR$/scripts/combined-pack-support.ps1" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/scripts/new-texture-pack.ps1" beforeDir="false" afterPath="$PROJECT_DIR$/scripts/new-texture-pack.ps1" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/scripts/publish-curseforge.ps1" beforeDir="false" afterPath="$PROJECT_DIR$/scripts/publish-curseforge.ps1" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/scripts/publish-modrinth.ps1" beforeDir="false" afterPath="$PROJECT_DIR$/scripts/publish-modrinth.ps1" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/scripts/test-artemis-compatibility.ps1" beforeDir="false" afterPath="$PROJECT_DIR$/scripts/test-artemis-compatibility.ps1" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/scripts/test-file-options.ps1" beforeDir="false" afterPath="$PROJECT_DIR$/scripts/test-file-options.ps1" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -39,23 +129,23 @@
   </component>
   <component name="NextEditCompletionFeaturesState">
     <decayedCancelled>
-      <entry key="MS100" value="1.7003407991091772" />
-      <entry key="MS500" value="6.160971103903788" />
-      <entry key="S2" value="19.00404202008497" />
-      <entry key="S5" value="34.50194335373549" />
-      <entry key="S10" value="52.37236754084579" />
-      <entry key="S30" value="84.12623942889687" />
-      <entry key="S60" value="98.04723424465328" />
-      <entry key="M2" value="106.44855822629238" />
-      <entry key="M5" value="114.61850774862113" />
-      <entry key="M10" value="143.30944720797913" />
-      <entry key="M15" value="185.00414768197257" />
-      <entry key="M30" value="343.35311586560175" />
-      <entry key="H1" value="774.2182395934869" />
-      <entry key="H2" value="1651.2409905703958" />
-      <entry key="H4" value="3151.4839325159423" />
-      <entry key="D1" value="14235.993729748034" />
-      <entry key="W1" value="25471.51658997074" />
+      <entry key="MS100" value="2.055913387807761" />
+      <entry key="MS500" value="5.842667618679337" />
+      <entry key="S2" value="11.079690762639538" />
+      <entry key="S5" value="13.204662234846458" />
+      <entry key="S10" value="14.065394318402113" />
+      <entry key="S30" value="15.613179515902143" />
+      <entry key="S60" value="18.04755638820045" />
+      <entry key="M2" value="20.861089696911872" />
+      <entry key="M5" value="24.026415282737563" />
+      <entry key="M10" value="36.806800575162825" />
+      <entry key="M15" value="64.7877545632829" />
+      <entry key="M30" value="192.58574325408438" />
+      <entry key="H1" value="554.912888173474" />
+      <entry key="H2" value="1382.2207758057054" />
+      <entry key="H4" value="2890.356338117285" />
+      <entry key="D1" value="14084.93943294536" />
+      <entry key="W1" value="25597.565143751643" />
     </decayedCancelled>
     <decayedSelected>
       <entry key="MS100" value="0.0" />
@@ -77,23 +167,23 @@
       <entry key="W1" value="0.0" />
     </decayedSelected>
     <decayedShown>
-      <entry key="MS100" value="1.6548492249745632" />
-      <entry key="MS500" value="6.129379987875004" />
-      <entry key="S2" value="18.979538236280852" />
-      <entry key="S5" value="34.48405919457464" />
-      <entry key="S10" value="52.35874588102153" />
-      <entry key="S30" value="84.11890968053586" />
-      <entry key="S60" value="98.04295564314077" />
-      <entry key="M2" value="106.44623348158827" />
-      <entry key="M5" value="114.61750431485213" />
-      <entry key="M10" value="143.3088102089889" />
-      <entry key="M15" value="185.0035902314679" />
-      <entry key="M30" value="343.35257837511114" />
-      <entry key="H1" value="774.217606521261" />
-      <entry key="H2" value="1651.240304874054" />
-      <entry key="H4" value="3151.4832843026797" />
-      <entry key="D1" value="14235.993274123723" />
-      <entry key="W1" value="25471.516476670735" />
+      <entry key="MS100" value="1.9734837886507277" />
+      <entry key="MS500" value="5.797067758129977" />
+      <entry key="S2" value="11.057525991913264" />
+      <entry key="S5" value="13.19399743380985" />
+      <entry key="S10" value="14.059694934571338" />
+      <entry key="S30" value="15.611064751920548" />
+      <entry key="S60" value="18.046332357367515" />
+      <entry key="M2" value="20.860381515635634" />
+      <entry key="M5" value="24.026090360915514" />
+      <entry key="M10" value="36.806572258965325" />
+      <entry key="M15" value="64.78751002277913" />
+      <entry key="M30" value="192.5854121781963" />
+      <entry key="H1" value="554.9124205339821" />
+      <entry key="H2" value="1382.220195131121" />
+      <entry key="H4" value="2890.3557396824385" />
+      <entry key="D1" value="14084.938980966923" />
+      <entry key="W1" value="25597.565029691556" />
     </decayedShown>
   </component>
   <component name="ProblemsViewState">
@@ -142,6 +232,7 @@
     "node.js.selected.package.jshint": "",
     "node.js.selected.package.tslint": "(autodetect)",
     "nodejs_package_manager_path": "npm",
+    "settings.editor.selected.configurable": "preferences.general",
     "vue.rearranger.settings.migration": "true"
   }
 }]]></component>
@@ -161,12 +252,12 @@
       <recent name="C:\Users\grego\IdeaProjects\Resource-Packs-Manager\archive\better_candles\1.0.0" />
     </key>
   </component>
-  <component name="RunManager" selected="Shell Script.Test Resource Pack in Minecraft" />
+  <component name="RunManager" selected="Shell Script.Build Artemis Enhanced Visuals" />
   <component name="SharedIndexes">
     <attachedChunks>
       <set>
-        <option value="bundled-jdk-30f59d01ecdd-a203e0a19954-intellij.indexing.shared.core-IU-262.10968.63" />
-        <option value="bundled-js-predefined-d6986cc7102b-4abd2a77f808-JavaScript-IU-262.10968.63" />
+        <option value="bundled-jdk-30f59d01ecdd-a9fadf26ba24-intellij.indexing.shared.core-IU-262.12573.28" />
+        <option value="bundled-js-predefined-d6986cc7102b-4abd2a77f808-JavaScript-IU-262.12573.28" />
       </set>
     </attachedChunks>
   </component>

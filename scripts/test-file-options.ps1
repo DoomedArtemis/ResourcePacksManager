@@ -30,6 +30,7 @@ try {
     [IO.File]::WriteAllText((Join-Path $fixtureRoot 'pack.build.psd1'), "@{ FileOptionsPath = 'variants/rules.json'; FileRules = @(@{ Path = 'assets/unused.json'; MinVersion = '1.17' }) }", $encoding)
     [IO.File]::WriteAllText((Join-Path $fixtureRoot 'assets/minecraft/models/block/test.json'), '{}', $encoding)
     [IO.File]::WriteAllText((Join-Path $fixtureRoot 'variants/test.json'), '{}', $encoding)
+    [IO.File]::WriteAllText((Join-Path $fixtureRoot 'changelog.md'), '## 1.0.0', $encoding)
     $manifest = @{
         FileRules = @(@{ Path = 'assets/unused2.json'; BeforeVersion = '26.1' })
         FileVariants = @(@{ Path = 'assets/minecraft/models/block/test.json'; SourcePath = 'variants/test.json'; BeforeVersion = '26.1' })
@@ -48,7 +49,7 @@ try {
     $legacy = @(Get-PackInputFiles -PackDirectory $directory -Config $config -VersionConfig $config.Versions[0])
     if ([IO.Path]::GetFullPath($legacy[0].SourcePath) -ne [IO.Path]::GetFullPath((Join-Path $fixtureRoot 'variants/test.json'))) { throw 'Prefix variant was not selected.' }
 
-    # Mod compatibility filters assets independently of ordinary FileRules.
+    # Mod compatibility metadata leaves asset selection to the ordinary file rules.
     $config.Versions = @('1.20.1', '1.20.2', '1.21', '1.21.1', '1.21.2') | ForEach-Object { @{ Id = $_; Enabled = $true } }
     New-Item -ItemType Directory -Path (Join-Path $fixtureRoot 'assets/demo/models/block') -Force | Out-Null
     [IO.File]::WriteAllText((Join-Path $fixtureRoot 'assets/demo/models/block/test.json'), '{}', $encoding)
@@ -63,37 +64,32 @@ try {
     }
     Set-CompatibilityFixture "@{ Compatibility = @{ demo = @{ Versions = @('1.20.1', '1.21.1') } }; FileRules = @(@{ Path = 'assets/demo/' }) }"
     Assert-CompatibilityFiles '1.20.1' 3
-    Assert-CompatibilityFiles '1.20.2' 2
+    Assert-CompatibilityFiles '1.20.2' 3
     Assert-CompatibilityFiles '1.21.1' 3
     Set-CompatibilityFixture "@{ Compatibility = @{ demo = @{ Versions = @('1.20.1..1.21.1'); ExcludeVersions = @('1.20.2 to 1.21') } } }"
     Assert-CompatibilityFiles '1.20.1' 3
-    Assert-CompatibilityFiles '1.20.2' 2
-    Assert-CompatibilityFiles '1.21' 2
+    Assert-CompatibilityFiles '1.20.2' 3
+    Assert-CompatibilityFiles '1.21' 3
     Assert-CompatibilityFiles '1.21.1' 3
-    Assert-CompatibilityFiles '1.21.2' 2
+    Assert-CompatibilityFiles '1.21.2' 3
     Set-CompatibilityFixture "@{ Compatibility = @{ demo = @{ AfterVersion = '1.20.1'; BeforeVersion = '1.21.2'; MinVersion = '1.20.2'; MaxVersion = '1.21.1'; Paths = @('assets/demo/', 'assets/minecraft/models/block/custom_floor.json') } } }"
-    Assert-CompatibilityFiles '1.20.1' 1
+    Assert-CompatibilityFiles '1.20.1' 3
     Assert-CompatibilityFiles '1.20.2' 3
     Assert-CompatibilityFiles '1.21.1' 3
-    Assert-CompatibilityFiles '1.21.2' 1
+    Assert-CompatibilityFiles '1.21.2' 3
     Set-CompatibilityFixture "@{ Compatibility = @{ demo = @{ Enabled = `$false } } }"
-    Assert-CompatibilityFiles '1.20.1' 2
+    Assert-CompatibilityFiles '1.20.1' 3
     Set-CompatibilityFixture "@{ Compatibility = @{ demo = @{ Versions = @() } } }"
-    Assert-CompatibilityFiles '1.20.1' 2
+    Assert-CompatibilityFiles '1.20.1' 3
     $supportOptions = @{ Compatibility = @{
         second = @{ Name = 'Second Mod'; Versions = @('1.20.1..1.21.1'); Support = 'Second mod support.' }
         first = @{ Name = 'First Mod'; Versions = @('1.20.1'); Support = 'First mod support.' }
         disabled = @{ Enabled = $false; Support = 'Must not appear.' }
         no_note = @{ Name = 'First Mod'; Versions = @('1.20.1') }
     } }
-    $supportRules = @(Get-PackCompatibilityRules -Options $supportOptions -Config $config -VersionConfig $config.Versions[0] -PackName 'fixture')
-    $supportText = Get-PackCompatibilityText -Rules $supportRules
+    $supportText = Get-PackCompatibilityText -Options $supportOptions -Config $config -PackName 'fixture'
     $expectedSupport = 'First Mod' + [Environment]::NewLine + 'Second Mod' + [Environment]::NewLine
-    if ($supportText -cne $expectedSupport) { throw 'Active support notes were not combined in stable mod-ID order.' }
-    $supportRules = @(Get-PackCompatibilityRules -Options $supportOptions -Config $config -VersionConfig $config.Versions[3] -PackName 'fixture')
-    if ((Get-PackCompatibilityText -Rules $supportRules) -cne ('Second Mod' + [Environment]::NewLine)) { throw 'Unsupported mod note leaked into support text.' }
-    $supportRules = @(Get-PackCompatibilityRules -Options $supportOptions -Config $config -VersionConfig $config.Versions[4] -PackName 'fixture')
-    if (Get-PackCompatibilityText -Rules $supportRules) { throw 'Support text generated without an active mod note.' }
+    if ($supportText -cne $expectedSupport) { throw 'Enabled mod names were not sorted and deduplicated.' }
     foreach ($invalidOptions in @(
         "@{ Compatibility = @{ demo = @{ Versions = @('unknown') } } }",
         "@{ Compatibility = @{ demo = @{ Versions = @('1.21.1..1.20.1') } } }",
@@ -104,7 +100,7 @@ try {
     )) {
         Set-CompatibilityFixture $invalidOptions
         $rejected = $false
-        try { Get-PackInputFiles -PackDirectory $directory -Config $config -VersionConfig $config.Versions[0] | Out-Null } catch { $rejected = $true }
+        try { Get-PackCompatibilityText -Options (Get-PackBuildOptions -PackDirectory $directory -Config $config) -Config $config -PackName 'fixture' | Out-Null } catch { $rejected = $true }
         if (-not $rejected) { throw "Invalid compatibility options accepted: $invalidOptions" }
     }
     Set-CompatibilityFixture "@{ FileOptionsPath = 'variants/rules.json' }"
@@ -116,7 +112,7 @@ try {
     $rejected = $false
     try { Get-PackBuildOptions -PackDirectory $directory -Config $config | Out-Null } catch { $rejected = $true }
     if (-not $rejected) { throw 'FileOptionsPath escaped the pack.' }
-    Write-Output 'Passed JSON options, variants, compatibility selectors, exclusions, custom paths, disabled entries, compatibility names and deduplication, and invalid option checks.'
+    Write-Output 'Passed JSON options, file variants, asset inclusion across compatibility settings, compatibility names and deduplication, and invalid option checks.'
 } finally {
     $resolvedFixture = [IO.Path]::GetFullPath($fixtureRoot)
     if (-not $resolvedFixture.StartsWith($temporaryRoot.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) -or (Split-Path $resolvedFixture -Leaf) -notlike 'moss-file-options-*') {

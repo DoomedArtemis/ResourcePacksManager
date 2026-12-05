@@ -612,19 +612,19 @@ function Test-VersionSelectorMatch {
     return $true
 }
 
-function Get-PackCompatibilityRules {
+function Get-PackCompatibilityText {
     param(
         [Parameter(Mandatory = $true)][hashtable]$Options,
         [Parameter(Mandatory = $true)]$Config,
-        [Parameter(Mandatory = $true)]$VersionConfig,
         [Parameter(Mandatory = $true)][string]$PackName
     )
 
-    if (-not $Options.ContainsKey('Compatibility')) { return @() }
+    if (-not $Options.ContainsKey('Compatibility')) { return '' }
     if ($Options.Compatibility -isnot [System.Collections.IDictionary]) {
         throw "Pack '$PackName' Compatibility must be a table keyed by mod ID."
     }
     $versionOrder = Get-VersionOrderLookup -Config $Config
+    $names = New-Object System.Collections.Generic.List[string]
     foreach ($modId in @($Options.Compatibility.Keys | Sort-Object)) {
         $context = "Pack '$PackName' Compatibility '$modId'"
         if ([string]$modId -cnotmatch '^[a-z0-9_.-]+$') { throw "$context has an invalid mod ID." }
@@ -646,11 +646,8 @@ function Get-PackCompatibilityRules {
         }
         $selectors = @{}
         foreach ($key in @('Versions', 'ExcludeVersions')) {
-            if ($entry.ContainsKey($key)) {
-                $values = @($entry[$key])
-                $selectors[$key] = if ($values.Count -eq 0) { @() } else {
-                    @(Expand-RequestedVersionSelection -InputValue ($values -join ',') -Config $Config)
-                }
+            if ($entry.ContainsKey($key) -and @($entry[$key]).Count -gt 0) {
+                $null = Expand-RequestedVersionSelection -InputValue ($entry[$key] -join ',') -Config $Config
             }
         }
         foreach ($key in @('MinVersion', 'MaxVersion', 'AfterVersion', 'BeforeVersion')) {
@@ -674,20 +671,12 @@ function Get-PackCompatibilityRules {
                 throw "$context Paths must contain relative exact paths or directory prefixes, without wildcards."
             }
         }
-        $include = Test-VersionSelectorMatch -Options $selectors -VersionConfig $VersionConfig -VersionOrder $versionOrder -ContextDescription $context
-        if ($entry.ContainsKey('Versions') -and @($entry.Versions).Count -eq 0) { $include = $false }
-        if ($entry.ContainsKey('Enabled') -and -not $entry.Enabled) { $include = $false }
-        [pscustomobject]@{ ModId = [string]$modId; Paths = $paths; IncludeForVersion = [bool]$include;
-            Name = [string](Get-HashtableValueOrDefault -Table $entry -Key 'Name' -DefaultValue ([string]$modId))
-            Support = [string](Get-HashtableValueOrDefault -Table $entry -Key 'Support' -DefaultValue '') }
+        if ($entry.ContainsKey('Enabled') -and -not $entry.Enabled) { continue }
+        $name = [string](Get-HashtableValueOrDefault -Table $entry -Key 'Name' -DefaultValue ([string]$modId))
+        $names.Add($name.Trim())
     }
-}
-
-function Get-PackCompatibilityText {
-    param([object[]]$Rules = @())
-    $names = @($Rules | Where-Object { $_.IncludeForVersion } | ForEach-Object { $_.Name.Trim() } | Sort-Object -Unique)
     if ($names.Count -eq 0) { return '' }
-    return ($names -join [Environment]::NewLine) + [Environment]::NewLine
+    return (($names | Sort-Object -Unique) -join [Environment]::NewLine) + [Environment]::NewLine
 }
 
 function New-InputFileWithReplacedSource {
@@ -1143,7 +1132,6 @@ function Get-PackInputFiles {
     $autoSortMappings = @($Config.AutoSortMappings)
     if ($null -eq $PackOptions) { $PackOptions = Get-PackBuildOptions -PackDirectory $PackDirectory -Config $Config }
     $fileRules = @()
-    $compatibilityRules = @(Get-PackCompatibilityRules -Options $packOptions -Config $Config -VersionConfig $VersionConfig -PackName $PackDirectory.Name)
     if ($packOptions.ContainsKey('FileRules') -and $packOptions.FileRules) {
         $fileRules = @($packOptions.FileRules)
     }
@@ -1165,7 +1153,7 @@ function Get-PackInputFiles {
     )
 
     foreach ($rootFile in Get-ChildItem -LiteralPath $packRoot -File) {
-        if ($rootFile.Name -eq [string]$Config.PackBuildConfigFile -or $rootFile.Name -eq 'pack.mcmeta' -or (Test-IgnoredSourceFile -Name $rootFile.Name)) {
+        if ($rootFile.Name -eq [string]$Config.PackBuildConfigFile -or $rootFile.Name -in @('pack.mcmeta', 'changelog.md') -or (Test-IgnoredSourceFile -Name $rootFile.Name)) {
             continue
         }
         $definitions += @{ Kind = 'root'; Path = $rootFile.Name; VirtualRoot = $rootFile.Name; Priority = 30 }
@@ -1311,24 +1299,6 @@ function Get-PackInputFiles {
                 $selectedInputFile = New-InputFileWithReplacedSource -InputFile $inputFile -NewSourcePath $variantSourceFullPath -PackRoot $packRoot -BaseUri $packBaseUri
             }
         }
-
-        # Compatibility is an independent gate: permissive FileRules must not
-        # reintroduce mod assets for a version the mod does not support.
-        $compatibilityAllowed = $true
-        foreach ($compatibility in $compatibilityRules) {
-            if ($compatibility.IncludeForVersion) { continue }
-            foreach ($rulePath in $compatibility.Paths) {
-                foreach ($candidatePath in @($selectedInputFile.RulePaths)) {
-                    if (Test-RuleMatch -Path ([string]$candidatePath) -Rule ([string]$rulePath)) {
-                        $compatibilityAllowed = $false
-                        break
-                    }
-                }
-                if (-not $compatibilityAllowed) { break }
-            }
-            if (-not $compatibilityAllowed) { break }
-        }
-        if (-not $compatibilityAllowed) { continue }
 
         if ($fileRules.Count -eq 0) {
             $selectedInputFiles.Add($selectedInputFile)
@@ -1557,8 +1527,7 @@ function Build-PackVersion {
                 throw "Source pack.mcmeta must contain a JSON object: $sourceMcmeta"
             }
         }
-        $compatibilityRules = @(Get-PackCompatibilityRules -Options $packOptions -Config $Config -VersionConfig $VersionConfig -PackName $PackDirectory.Name)
-        $supportText = Get-PackCompatibilityText -Rules $compatibilityRules
+        $supportText = Get-PackCompatibilityText -Options $packOptions -Config $Config -PackName $PackDirectory.Name
         if ($supportText) {
             if ($destinations.ContainsKey('compatibility.txt')) {
                 throw "Pack '$($PackDirectory.Name)' supplies compatibility.txt and Compatibility. Remove the source compatibility.txt to generate it from compatibility entries."

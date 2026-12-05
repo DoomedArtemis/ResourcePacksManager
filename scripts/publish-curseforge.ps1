@@ -15,6 +15,7 @@ param(
     [switch]$PromptForToken,
     [switch]$PromptForChangelog,
     [AllowEmptyString()][string]$Changelog,
+    [string]$ChangelogFile,
     [switch]$PromptForReleaseVersion,
     [Alias('UploadVersion')][string]$ReleaseVersion,
     [string]$ArchiveRoot = 'archive',
@@ -30,6 +31,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'combined-pack-support.ps1')
+. (Join-Path $PSScriptRoot 'pack-changelog.ps1')
 
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -759,7 +761,6 @@ function Get-PackCurseForgeConfig {
     $releaseVersion = [string](Get-HashtableValueOrDefault -Table $curseforgeConfig -Key 'ReleaseVersion' -DefaultValue $DefaultReleaseVersion)
     $versionNumberTemplate = [string](Get-HashtableValueOrDefault -Table $curseforgeConfig -Key 'VersionNumberTemplate' -DefaultValue '{ReleaseVersion}-mc{MinecraftVersion}')
     $nameTemplate = [string](Get-HashtableValueOrDefault -Table $curseforgeConfig -Key 'NameTemplate' -DefaultValue '{PackName}-{ReleaseVersion}-mc{MinecraftVersion}')
-    $changelog = [string](Get-HashtableValueOrDefault -Table $curseforgeConfig -Key 'Changelog' -DefaultValue '')
     $releaseType = [string](Get-HashtableValueOrDefault -Table $curseforgeConfig -Key 'ReleaseType' -DefaultValue $DefaultReleaseType)
     $changelogType = [string](Get-HashtableValueOrDefault -Table $curseforgeConfig -Key 'ChangelogType' -DefaultValue $DefaultChangelogType)
     $manualRelease = [bool](Get-HashtableValueOrDefault -Table $curseforgeConfig -Key 'ManualRelease' -DefaultValue $false)
@@ -770,7 +771,6 @@ function Get-PackCurseForgeConfig {
         ReleaseVersion = $releaseVersion
         VersionNumberTemplate = $versionNumberTemplate
         NameTemplate = $nameTemplate
-        Changelog = $changelog
         ReleaseType = $releaseType
         ChangelogType = $changelogType
         ManualRelease = $manualRelease
@@ -1102,8 +1102,17 @@ if ($PromptForVersion -and $Version) {
     throw 'Use either -Version or -PromptForVersion, not both.'
 }
 
-if ($PromptForChangelog -and $PSBoundParameters.ContainsKey('Changelog')) {
-    throw 'Use either -Changelog or -PromptForChangelog, not both.'
+$hasChangelog = $PSBoundParameters.ContainsKey('Changelog')
+$hasChangelogFile = $PSBoundParameters.ContainsKey('ChangelogFile')
+if (([int]$hasChangelog + [int]$hasChangelogFile + [int][bool]$PromptForChangelog) -gt 1) {
+    throw 'Use only one of -Changelog, -ChangelogFile, or -PromptForChangelog.'
+}
+$overrideChangelog = $hasChangelog -or $hasChangelogFile -or $PromptForChangelog
+if ($hasChangelogFile) {
+    $Changelog = Get-Content -LiteralPath $ChangelogFile -Raw -Encoding UTF8
+}
+elseif ($PromptForChangelog) {
+    $Changelog = Read-Host 'Changelog override (press Enter for empty notes)'
 }
 
 if ($PromptForReleaseVersion -and $PSBoundParameters.ContainsKey('ReleaseVersion')) {
@@ -1201,6 +1210,10 @@ foreach ($packDirectory in $packDirectories) {
     }
 
     $packSelectedVersions = @(Get-PackSelectedVersions -PackDirectory $packDirectory -Config $config -GloballySelectedVersions $selectedVersions)
+    if ($packSelectedVersions.Count -eq 0) { continue }
+    $releaseChangelog = if ($overrideChangelog) { [string]$Changelog } else {
+        Read-PackReleaseChangelog -Directory $packDirectory.FullName -Release $curseforge.ReleaseVersion
+    }
     if ($Build -and -not $SkipBuild) {
         $missing = @($packSelectedVersions | Where-Object {
             $name = Convert-Tokens -Value $packageNameTemplate -Tokens @{ PackName = $packDirectory.Name; PackDisplayName = (Get-ReleasePackDisplayName -PackDirectory $packDirectory -PackOptions $packOptions); VersionId = $_.Id }
@@ -1234,7 +1247,6 @@ foreach ($packDirectory in $packDirectories) {
 
         $versionNumber = Convert-PublishVersionNumber (Convert-Tokens -Value $curseforge.VersionNumberTemplate -Tokens $tokens)
         $versionName = Convert-Tokens -Value $curseforge.NameTemplate -Tokens $tokens
-        $changelog = Convert-Tokens -Value $curseforge.Changelog -Tokens $tokens
         $gameVersionNames = @($curseforge.GameVersionNameTemplates | ForEach-Object {
             Convert-Tokens -Value ([string]$_) -Tokens $tokens
         })
@@ -1247,10 +1259,10 @@ foreach ($packDirectory in $packDirectories) {
             ReleaseVersion = $curseforge.ReleaseVersion
             VersionNumber = $versionNumber
             VersionName = $versionName
-            PublishTemplates = @{ VersionNumber = $curseforge.VersionNumberTemplate; VersionName = $curseforge.NameTemplate; Changelog = $curseforge.Changelog }
-            Changelog = $changelog
+            PublishTemplates = @{ VersionNumber = $curseforge.VersionNumberTemplate; VersionName = $curseforge.NameTemplate }
+            Changelog = $releaseChangelog
             ReleaseType = $curseforge.ReleaseType
-            ChangelogType = $curseforge.ChangelogType
+            ChangelogType = if ($overrideChangelog) { $curseforge.ChangelogType } else { 'markdown' }
             ManualRelease = $curseforge.ManualRelease
             GameVersionNames = @($gameVersionNames)
             DependenciesConfigured = $curseforge.DependenciesConfigured
@@ -1273,20 +1285,6 @@ $uploadItems = @(Merge-PackUploadItems -Items @($uploadItems.ToArray()) -Config 
 if ($uploadItems.Count -eq 0) {
     Write-Host 'No CurseForge upload items were selected.'
     exit 0
-}
-
-if ($PromptForChangelog) {
-    Write-Host ''
-    Write-Host 'Enter a changelog for this upload run, or press Enter to leave it empty.'
-    $Changelog = Read-Host 'Changelog'
-    foreach ($item in $uploadItems) {
-        $item.Changelog = $Changelog
-    }
-}
-elseif ($PSBoundParameters.ContainsKey('Changelog')) {
-    foreach ($item in $uploadItems) {
-        $item.Changelog = $Changelog
-    }
 }
 
 $token = ''

@@ -292,11 +292,10 @@ Shorter temporary staging paths accommodate readable model names on Windows.
 The report records the original paths and why alternate dependencies were needed;
 source packs remain untouched.
 
-Component source builds apply their usual `Compatibility` filters before merging.
-Component ZIPs contribute their generated mod names to the combined pack's
-`compatibility.txt`, sorted and deduplicated. Archives are reused when their compatibility assets
-and mod lists match the current source selection; outdated components are
-rebuilt from source and reported as `unreleased`.
+Component source builds include mod assets across Minecraft versions, subject to the
+usual file rules and asset routing. Component ZIPs contribute their mod names to the
+combined pack's `compatibility.txt`, sorted and deduplicated. Matching archived
+component ZIPs are reused with the contents of their original release.
 
 Both publishers automatically inherit `Modrinth.Dependencies` and
 `CurseForge.Dependencies` from enabled components. Each relation must match both
@@ -585,7 +584,7 @@ Selector behavior:
 
 ### Mod compatibility versions
 
-Use `Compatibility` to control which Minecraft versions include each mod's assets without restricting the pack's vanilla support:
+Use `Compatibility` to list the mods covered by the pack. Every supported Minecraft version bundles the mod assets according to the pack's normal file rules and asset routing.
 
 ```powershell
 @{
@@ -599,21 +598,15 @@ Use `Compatibility` to control which Minecraft versions include each mod's asset
             ExcludeVersions = @('1.20.2', '1.21.5..1.21.8')
             MinVersion = '1.20.1'
             MaxVersion = '26.3'
-            # Optional: include files outside assets/example_mod/ too.
-            Paths = @('assets/example_mod/', 'assets/minecraft/textures/block/example.png')
             Name = 'Example Mod'
         }
     }
 }
 ```
 
-Each mod ID defaults to filtering `assets/<mod-id>/`. Override `Paths` with exact source-relative or typed drop paths, or directory prefixes ending in `/`. Compatibility paths do not support wildcards. Matching files are included only when their mod's selectors match the selected Minecraft version; ordinary `FileRules` cannot reintroduce incompatible assets. Files outside these paths keep their normal behavior.
+The builder writes enabled mod names to ZIP-root `compatibility.txt`, one per line, sorted and deduplicated. It uses the mod ID when `Name` is omitted and skips entries with `Enabled = $false`. The list is the same for every exported version. Supply a source `compatibility.txt` only when the builder has no names to write.
 
-Supported selectors are `Versions`, `ExcludeVersions`, `MinVersion`, `MaxVersion`, `AfterVersion`, and `BeforeVersion`. `Versions` and `ExcludeVersions` accept exact versions, inclusive `start..end` or `start to end` ranges, and comma-separated mixes. Ranges follow the configured Minecraft release matrix; multiple selectors apply together. Omit `Versions` to allow all versions within the other bounds, use `Versions = @()` to include none, or set `Enabled = $false` to disable that mod's assets entirely. Unknown versions, reversed bounds, invalid paths, and unknown compatibility options fail the build.
-
-Set `Name` inside each mod entry to its player-facing mod name. The builder writes enabled compatibilities matching the target Minecraft version to ZIP-root `compatibility.txt`, one mod per line, sorted and deduplicated. The mod ID is used when `Name` is omitted. No file is generated when no mods match. Do not also supply a source `compatibility.txt`, which would conflict with the generated file. Legacy `Support` fields remain accepted but are not included in the list.
-
-Check a mod's published Minecraft versions before setting its compatibility selectors, and update them when new releases become available. Compatibility configuration filters bundled assets; it does not install or detect mods in a player's game. Run `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-file-options.ps1` to check compatibility selectors and file routing.
+Existing compatibility version selectors, `Paths`, and `Support` are still accepted. The compatibility updater tracks discovered release versions in `Compatibility` and updates the per-platform dependency lists used for publishing. Configure optional and other version-specific publish relations in `Modrinth.Dependencies` and `CurseForge.Dependencies`.
 
 ### Updating mod compatibility automatically
 
@@ -664,8 +657,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/sync-mod-compatibili
 The report at `build/compatibility-sync.report.json` records additions, inspected
 files, reference versions, and cases requiring review. Network failures, malformed
 responses, and checksum failures stop the command before configuration is applied.
-`-Check` still updates caches and the report. After updating, build normally;
-Artemis rebuilds components whose archived compatibility assets are outdated.
+`-Check` still updates caches and the report. After updating, build normally. Existing release archives retain their original assets.
 Builds do not contact mod hosting platforms automatically. Publishers still prefer
 an existing archive of the requested release, so use a new release number when
 publishing updated resource packs.
@@ -719,7 +711,7 @@ Large generated rule sets can be stored in a JSON file inside the pack. Set `Fil
 
 ## Build Output
 
-Source selection indexes exact paths and directory prefixes once per pack/version, normalizes each rule once, and reuses each matching rule's version result within that selection. It preserves declaration order, case-insensitive path matching, OR inclusion rules, variant conflict detection, compatibility exclusions, and source priorities. The index is rebuilt for each selection, so edits to files and configuration remain visible without clearing a cache.
+Source selection indexes exact paths and directory prefixes once per pack/version, normalizes each rule once, and reuses each matching rule's version result within that selection. It preserves declaration order, case-insensitive path matching, OR inclusion rules, variant conflict detection and source priorities. The index is rebuilt for each selection, so edits to files and configuration remain visible without clearing a cache.
 
 To measure just the **Selecting source files** stage, run `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/measure-source-selection.ps1 -Pack alternative_ores -Version 1.21.1`. In the measured workspace, selection of the same 492 Alternative Ores files fell from 99.37 seconds to 1.86 seconds. This measures selection only; asset resolution, validation, copying, and ZIP creation still run normally. `scripts/test-source-selection.ps1` checks indexed lookup against the original path predicate and exercises rule/variant interactions.
 
@@ -741,9 +733,9 @@ An individual source pack's generated ZIP contains:
 - root `pack.mcmeta`
 - root `pack.png`, when present in the source pack
 - extra files placed directly in the source pack root (such as `LICENSE.txt`)
-- generated root `compatibility.txt`, listing active compatible mods for the target Minecraft version
+- generated root `compatibility.txt`, listing the mods covered by the pack
 - files from `extras/`, copied to the ZIP root with their subfolders preserved
-- resolved `assets/<namespace>/...` files from `assets/` and `drop/`, including mod namespaces when their compatibility rules allow them
+- resolved `assets/<namespace>/...` files from `assets/` and `drop/`, including mod namespaces
 
 Build validation can enforce lowercase output paths, parse generated JSON and `.mcmeta` files, and check texture metadata pairs depending on the global validation settings.
 
@@ -855,7 +847,7 @@ Other shared configurations:
 - `Publish All Resource Packs to CurseForge`
 - `Publish Selected Resource Packs to CurseForge`
 
-These configurations run the repository's PowerShell scripts. Build prompts follow the table above; publishing configurations prompt for their configured pack, version, project, changelog, release version, and token inputs.
+These configurations run the repository's PowerShell scripts. Build prompts follow the table above; publishing configurations prompt for their configured pack, version, project, release version, and token inputs.
 
 The all-pack and selected-pack build/publish configurations also include Artemis
 Enhanced Visuals. Its dedicated build configuration prompts for Minecraft versions
@@ -889,6 +881,34 @@ Identical archived contents remove the duplicate build copy; different contents 
 
 Run `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\test-archive-pack.ps1` to verify archiving, previews, collisions, and validation using temporary fixtures.
 
+## Release changelogs
+
+Each project has a `changelog.md` in its source folder, including Artemis Enhanced Visuals. New pack scaffolds include one. Use **Add Changelog** in IntelliJ to select the pack and release, then paste Markdown into the multiline editor. Choose append or replace when the release already has notes. **Remove Changelog** previews the selected section and asks before removing it. You can also edit the file directly.
+
+```markdown
+# Example Pack changelog
+
+## Unreleased
+
+## 1.1.0
+
+- Added a new texture variant.
+
+## 1.0.0
+
+- Initial release.
+```
+
+Both publishers select the heading that matches the pack's release version, such as `-ReleaseVersion 1.1.0`. They use that section for every Minecraft version in the release. `Unreleased` is for drafts. A missing matching heading stops the run. An empty matching section supplies empty release notes. CurseForge publishes saved sections as Markdown. The source changelog is kept outside the exported ZIP.
+
+```powershell
+powershell -STA -NoProfile -ExecutionPolicy Bypass -File scripts/edit-pack-changelog.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/edit-pack-changelog.ps1 -Pack example_pack -ReleaseVersion 1.1.0 -ChangelogFile notes.md
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/edit-pack-changelog.ps1 -Remove
+```
+
+Use `-Changelog`, `-ChangelogFile`, or `-PromptForChangelog` on a publisher for a one-run override. The three options are mutually exclusive. CurseForge's `ChangelogType` setting applies to overrides.
+
 ## Modrinth Publishing
 
 `scripts/publish-modrinth.ps1` prepares Modrinth upload items from release ZIPs. It looks first in `archive/<pack>/<releaseVersion>/`, then falls back to `build/<pack>/`. If `-Build` is provided and neither location has the ZIP, it builds that pack/version before publishing. It performs a dry run unless `-Publish` is provided.
@@ -906,7 +926,8 @@ Useful publishing parameters:
 - `-CheckRemote`: check existing remote Modrinth versions during dry runs
 - `-PromptForToken`: prompt for a token
 - `-PromptForChangelog`: prompt for a changelog
-- `-Changelog`: provide the changelog directly, including an empty string to clear it
+- `-Changelog`: override the saved release notes, including an empty string to clear them
+- `-ChangelogFile`: use the entire contents of a UTF-8 Markdown file for this run
 - `-ReleaseVersion`: override the release version used in Modrinth version numbers
 - `-PromptForReleaseVersion`: prompt for that release version
 
@@ -921,7 +942,6 @@ Per-pack Modrinth settings live in the pack's `pack.build.psd1`:
         ReleaseVersion = '1.0.0'
         VersionNumberTemplate = '{ReleaseVersion}-mc{MinecraftVersion}'
         NameTemplate = '{PackDisplayName} {ReleaseVersion} for Minecraft {MinecraftVersion}'
-        Changelog = ''
         VersionType = 'release'
         Status = 'listed'
         Featured = $false
@@ -995,7 +1015,8 @@ Useful publishing parameters match the Modrinth publisher where CurseForge suppo
 - `-CheckRemote`: check local publish state for duplicates; CurseForge does not document a remote file-listing endpoint for this upload API
 - `-PromptForToken`: prompt for a token
 - `-PromptForChangelog`: prompt for a changelog
-- `-Changelog`: provide the changelog directly, including an empty string to clear it
+- `-Changelog`: override the saved release notes, including an empty string to clear them
+- `-ChangelogFile`: use the entire contents of a UTF-8 Markdown file for this run
 - `-ReleaseVersion`: override the release version used in file names
 - `-PromptForReleaseVersion`: prompt for that release version
 
@@ -1010,8 +1031,7 @@ Per-pack CurseForge settings live in the pack's `pack.build.psd1`:
         ReleaseVersion = '1.0.0'
         VersionNumberTemplate = '{ReleaseVersion}-mc{MinecraftVersion}'
         NameTemplate = '{PackDisplayName} {ReleaseVersion} for Minecraft {MinecraftVersion}'
-        Changelog = ''
-        ChangelogType = 'text'
+        ChangelogType = 'text' # Format for explicit overrides
         ReleaseType = 'release'
         ManualRelease = $false
         GameVersionNames = @('{MinecraftVersion}')

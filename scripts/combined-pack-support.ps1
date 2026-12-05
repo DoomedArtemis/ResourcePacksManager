@@ -502,7 +502,6 @@ function Merge-PackUploadItems {
             $tokens = @{ PackName = $item.PackName; PackDisplayName = $item.PackDisplayName; VersionId = $label; MinecraftVersion = $label; ReleaseVersion = $item.ReleaseVersion }
             $item.VersionNumber = Convert-PublishVersionNumber (Convert-Tokens -Value $item.PublishTemplates.VersionNumber -Tokens $tokens)
             $item.VersionName = Convert-Tokens -Value $item.PublishTemplates.VersionName -Tokens $tokens
-            $item.Changelog = Convert-Tokens -Value $item.PublishTemplates.Changelog -Tokens $tokens
             if ($item.PSObject.Properties['GameVersionNames']) {
                 $item.GameVersionNames = @($group | ForEach-Object { $_.GameVersionNames } | Select-Object -Unique)
             }

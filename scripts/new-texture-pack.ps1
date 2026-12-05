@@ -123,6 +123,7 @@ $packBuildConfig = @"
 "@
 
 Set-Content -LiteralPath (Join-Path -Path $targetRoot -ChildPath 'pack.build.psd1') -Value $packBuildConfig -Encoding UTF8
+[IO.File]::WriteAllText((Join-Path $targetRoot 'changelog.md'), "# $Name changelog`n`n## Unreleased`n`n## 1.0.0`n", [Text.UTF8Encoding]::new($false))
 
 Write-Output "Created resource pack scaffold: $targetRoot"
 Write-Output "Add your icon as: resource_packs/$packName/pack.png"

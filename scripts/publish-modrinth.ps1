@@ -14,6 +14,7 @@ param(
     [switch]$PromptForToken,
     [switch]$PromptForChangelog,
     [AllowEmptyString()][string]$Changelog,
+    [string]$ChangelogFile,
     [switch]$PromptForReleaseVersion,
     [Alias('UploadVersion')][string]$ReleaseVersion,
     [string]$ArchiveRoot = 'archive',
@@ -30,6 +31,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'combined-pack-support.ps1')
+. (Join-Path $PSScriptRoot 'pack-changelog.ps1')
 
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -691,7 +693,6 @@ function Get-PackModrinthConfig {
     $releaseVersion = [string](Get-HashtableValueOrDefault -Table $modrinthConfig -Key 'ReleaseVersion' -DefaultValue $DefaultReleaseVersion)
     $versionNumberTemplate = [string](Get-HashtableValueOrDefault -Table $modrinthConfig -Key 'VersionNumberTemplate' -DefaultValue '{ReleaseVersion}-mc{MinecraftVersion}')
     $nameTemplate = [string](Get-HashtableValueOrDefault -Table $modrinthConfig -Key 'NameTemplate' -DefaultValue '{PackDisplayName} {ReleaseVersion} for Minecraft {MinecraftVersion}')
-    $changelog = [string](Get-HashtableValueOrDefault -Table $modrinthConfig -Key 'Changelog' -DefaultValue '')
     $status = [string](Get-HashtableValueOrDefault -Table $modrinthConfig -Key 'Status' -DefaultValue $DefaultStatus)
     $versionType = [string](Get-HashtableValueOrDefault -Table $modrinthConfig -Key 'VersionType' -DefaultValue $DefaultVersionType)
     $environment = [string](Get-HashtableValueOrDefault -Table $modrinthConfig -Key 'Environment' -DefaultValue $DefaultEnvironment)
@@ -703,7 +704,6 @@ function Get-PackModrinthConfig {
         ReleaseVersion = $releaseVersion
         VersionNumberTemplate = $versionNumberTemplate
         NameTemplate = $nameTemplate
-        Changelog = $changelog
         Status = $status
         VersionType = $versionType
         Environment = $environment
@@ -1086,8 +1086,17 @@ if ($PromptForVersion -and $Version) {
     throw 'Use either -Version or -PromptForVersion, not both.'
 }
 
-if ($PromptForChangelog -and $PSBoundParameters.ContainsKey('Changelog')) {
-    throw 'Use either -Changelog or -PromptForChangelog, not both.'
+$hasChangelog = $PSBoundParameters.ContainsKey('Changelog')
+$hasChangelogFile = $PSBoundParameters.ContainsKey('ChangelogFile')
+if (([int]$hasChangelog + [int]$hasChangelogFile + [int][bool]$PromptForChangelog) -gt 1) {
+    throw 'Use only one of -Changelog, -ChangelogFile, or -PromptForChangelog.'
+}
+$overrideChangelog = $hasChangelog -or $hasChangelogFile -or $PromptForChangelog
+if ($hasChangelogFile) {
+    $Changelog = Get-Content -LiteralPath $ChangelogFile -Raw -Encoding UTF8
+}
+elseif ($PromptForChangelog) {
+    $Changelog = Read-Host 'Changelog override (press Enter for empty notes)'
 }
 
 if ($PromptForReleaseVersion -and $PSBoundParameters.ContainsKey('ReleaseVersion')) {
@@ -1185,6 +1194,10 @@ foreach ($packDirectory in $packDirectories) {
     }
 
     $packSelectedVersions = @(Get-PackSelectedVersions -PackDirectory $packDirectory -Config $config -GloballySelectedVersions $selectedVersions)
+    if ($packSelectedVersions.Count -eq 0) { continue }
+    $releaseChangelog = if ($overrideChangelog) { [string]$Changelog } else {
+        Read-PackReleaseChangelog -Directory $packDirectory.FullName -Release $modrinth.ReleaseVersion
+    }
     if ($Build -and -not $SkipBuild) {
         $missing = @($packSelectedVersions | Where-Object {
             $name = Convert-Tokens -Value $packageNameTemplate -Tokens @{ PackName = $packDirectory.Name; PackDisplayName = (Get-ReleasePackDisplayName -PackDirectory $packDirectory -PackOptions $packOptions); VersionId = $_.Id }
@@ -1218,7 +1231,6 @@ foreach ($packDirectory in $packDirectories) {
 
         $versionNumber = Convert-PublishVersionNumber (Convert-Tokens -Value $modrinth.VersionNumberTemplate -Tokens $tokens)
         $versionName = Convert-Tokens -Value $modrinth.NameTemplate -Tokens $tokens
-        $changelog = Convert-Tokens -Value $modrinth.Changelog -Tokens $tokens
 
         $item = [pscustomobject]@{
             PackDisplayName = $tokens.PackDisplayName
@@ -1228,8 +1240,8 @@ foreach ($packDirectory in $packDirectories) {
             ReleaseVersion = $modrinth.ReleaseVersion
             VersionNumber = $versionNumber
             VersionName = $versionName
-            PublishTemplates = @{ VersionNumber = $modrinth.VersionNumberTemplate; VersionName = $modrinth.NameTemplate; Changelog = $modrinth.Changelog }
-            Changelog = $changelog
+            PublishTemplates = @{ VersionNumber = $modrinth.VersionNumberTemplate; VersionName = $modrinth.NameTemplate }
+            Changelog = $releaseChangelog
             VersionType = $modrinth.VersionType
             Status = $modrinth.Status
             Environment = $modrinth.Environment
@@ -1255,20 +1267,6 @@ $uploadItems = @(Merge-PackUploadItems -Items @($uploadItems.ToArray()) -Config 
 if ($uploadItems.Count -eq 0) {
     Write-Host 'No Modrinth upload items were selected.'
     exit 0
-}
-
-if ($PromptForChangelog) {
-    Write-Host ''
-    Write-Host 'Enter a changelog for this upload run, or press Enter to leave it empty.'
-    $Changelog = Read-Host 'Changelog'
-    foreach ($item in $uploadItems) {
-        $item.Changelog = $Changelog
-    }
-}
-elseif ($PSBoundParameters.ContainsKey('Changelog')) {
-    foreach ($item in $uploadItems) {
-        $item.Changelog = $Changelog
-    }
 }
 
 $token = ''
