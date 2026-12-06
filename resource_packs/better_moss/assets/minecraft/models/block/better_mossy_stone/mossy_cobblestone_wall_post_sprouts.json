@@ -19,7 +19,7 @@
         "south": { "cullface": "up", "texture": "#detail_sprouts", "uv": [4, 11, 8, 16] },
         "north": { "cullface": "up", "texture": "#detail_sprouts", "uv": [4, 11, 8, 16] }
       },
-      "from": [5.001, 16.004, 8.002],
+      "from": [5.001, 16.012000000000004, 8.002],
       "to": [9.0010000000000012, 21.004, 8.002]
     },
     {
@@ -27,7 +27,7 @@
         "east": { "cullface": "up", "texture": "#detail_sprouts", "uv": [4, 11, 8, 16] },
         "west": { "cullface": "up", "texture": "#detail_sprouts", "uv": [4, 11, 8, 16] }
       },
-      "from": [7.001, 16.004, 6.0020000000000007],
+      "from": [7.001, 16.012000000000004, 6.0020000000000007],
       "to": [7.001, 21.004, 10.002]
     }
   ],

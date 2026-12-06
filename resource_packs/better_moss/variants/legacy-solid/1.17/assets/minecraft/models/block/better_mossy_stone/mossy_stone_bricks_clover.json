@@ -18,7 +18,7 @@
         "south": { "cullface": "up", "texture": "#detail_stem", "uv": [0, 4, 1, 6] },
         "north": { "cullface": "up", "texture": "#detail_stem", "uv": [0, 4, 1, 6] }
       },
-      "from": [1.501, 16.004, 4.002],
+      "from": [1.501, 16.012000000000004, 4.002],
       "to": [2.501, 18.004, 4.002]
     },
     {
@@ -26,7 +26,7 @@
         "east": { "cullface": "up", "texture": "#detail_stem", "uv": [0, 4, 1, 6] },
         "west": { "cullface": "up", "texture": "#detail_stem", "uv": [0, 4, 1, 6] }
       },
-      "from": [2.001, 16.004, 3.502],
+      "from": [2.001, 16.012000000000004, 3.502],
       "to": [2.001, 18.004, 4.502]
     },
     {
