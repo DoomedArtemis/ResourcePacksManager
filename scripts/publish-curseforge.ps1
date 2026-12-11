@@ -20,6 +20,7 @@ param(
     [AllowEmptyString()][string]$Changelog,
     [string]$ChangelogFile,
     [switch]$PromptForReleaseVersion,
+    [switch]$LatestChangelogRelease,
     [Alias('UploadVersion')][string]$ReleaseVersion,
     [string]$ArchiveRoot = 'archive',
     [string]$LocalCurseForgeStatePath = 'config/curseforge.local.psd1',
@@ -626,6 +627,26 @@ function Test-LocalCurseForgeVersionPublished {
     return $false
 }
 
+function Save-LocalCurseForgeProjectReference {
+    # Remember a project ID as soon as it is entered, keeping any saved token and publish history,
+    # so a dry run or cancelled upload does not lose it.
+    param(
+        [Parameter(Mandatory = $true)][hashtable]$State,
+        [Parameter(Mandatory = $true)][string]$StatePath,
+        [Parameter(Mandatory = $true)][string]$PackName,
+        [Parameter(Mandatory = $true)][string]$ProjectId
+    )
+
+    $existing = Get-LocalCurseForgePackState -State $State -PackName $PackName
+    $updated = @{} + $existing
+    $updated.ProjectId = $ProjectId
+    if (-not $updated.ContainsKey('Token')) { $updated.Token = '' }
+    $updated.UpdatedAt = [System.DateTimeOffset]::UtcNow.ToString('o')
+    if (-not $State.ContainsKey('Projects')) { $State.Projects = @{} }
+    $State.Projects[$PackName] = $updated
+    Write-LocalCurseForgeState -State $State -StatePath $StatePath
+}
+
 function Get-PackDirectories {
     param(
         [Parameter(Mandatory = $true)][string]$RepoRoot,
@@ -788,7 +809,8 @@ function Get-CurseForgeDependencies {
         [AllowEmptyCollection()][object[]]$Dependencies,
         [Parameter(Mandatory = $true)][string]$PackName,
         [Parameter(Mandatory = $true)]$VersionConfig,
-        [Parameter(Mandatory = $true)][hashtable]$VersionOrder
+        [Parameter(Mandatory = $true)][hashtable]$VersionOrder,
+        [switch]$CarryForward
     )
 
     $types = @('embeddedLibrary', 'incompatible', 'optionalDependency', 'requiredDependency', 'tool')
@@ -837,6 +859,7 @@ function Get-CurseForgeDependencies {
                 }
             }
         }
+        if ($CarryForward) { $dependency = Expand-CarryForwardDependencyVersions -Dependency $dependency -VersionConfig $VersionConfig -VersionOrder $VersionOrder }
         if (-not (Test-VersionSelectorMatch -Options $dependency -VersionConfig $VersionConfig -VersionOrder $VersionOrder -ContextDescription $context)) { continue }
 
         $identity = if ($projectId) { "id:$projectId" } else { "slug:$slug" }
@@ -1191,7 +1214,12 @@ if ($PrepareOnly -or $null -eq $PublishPlan) {
             if (-not $PromptForProject -and -not [string]::IsNullOrWhiteSpace($curseforge.ProjectId)) {
                 continue
             }
+            # Nothing would be uploaded for a pack that has no selected Minecraft versions.
+            if (@(Get-PackSelectedVersions -PackDirectory $packDirectory -Config $config -GloballySelectedVersions $selectedVersions).Count -eq 0) {
+                continue
+            }
             $projectOverrides[$packDirectory.Name] = Read-RequestedCurseForgeProjectReference -PackName $packDirectory.Name -DefaultProjectReference ([string]$curseforge.ProjectId)
+            Save-LocalCurseForgeProjectReference -State $localCurseForgeState -StatePath $localCurseForgeStateFullPath -PackName $packDirectory.Name -ProjectId ([string]$projectOverrides[$packDirectory.Name])
         }
     }
 
@@ -1208,6 +1236,11 @@ if ($PrepareOnly -or $null -eq $PublishPlan) {
         }
         if ($releaseVersionOverride) {
             $curseforge.ReleaseVersion = $releaseVersionOverride
+        }
+        elseif ($LatestChangelogRelease) {
+            # Each pack publishes the newest release in its own changelog.
+            $latestRelease = Get-LatestPackChangelogRelease -Directory $packDirectory.FullName
+            if ($latestRelease) { $curseforge.ReleaseVersion = $latestRelease }
         }
 
         $savedPackState = Get-LocalCurseForgePackState -State $localCurseForgeState -PackName $packDirectory.Name
@@ -1277,7 +1310,7 @@ if ($PrepareOnly -or $null -eq $PublishPlan) {
                 ManualRelease = $curseforge.ManualRelease
                 GameVersionNames = @($gameVersionNames)
                 DependenciesConfigured = $curseforge.DependenciesConfigured
-                Dependencies = @(Get-CurseForgeDependencies -Dependencies $curseforge.Dependencies -PackName $packDirectory.Name -VersionConfig $versionConfig -VersionOrder (Get-VersionOrderLookup -Config $config))
+                Dependencies = @(Get-CurseForgeDependencies -Dependencies $curseforge.Dependencies -PackName $packDirectory.Name -VersionConfig $versionConfig -VersionOrder (Get-VersionOrderLookup -Config $config) -CarryForward:($packOptions.ContainsKey('CarryForwardVersions') -and [bool]$packOptions.CarryForwardVersions))
                 ZipPath = $zipPath
                 ZipSource = ''
                 Token = ''
@@ -1328,6 +1361,20 @@ if ($PrepareOnly -or $null -eq $PublishPlan) {
         if (-not [string]::IsNullOrWhiteSpace($savedToken)) {
             $item.Token = $savedToken
         }
+    }
+
+    # A pack that has never been published has no saved token of its own. Reuse the token
+    # already saved for any other pack on this platform instead of asking for it again.
+    $fallbackToken = ''
+    if ($localCurseForgeState.ContainsKey('Projects')) {
+        foreach ($projectName in @($localCurseForgeState.Projects.Keys | Sort-Object)) {
+            $candidateState = ConvertTo-Hashtable -InputObject $localCurseForgeState.Projects[$projectName]
+            $candidateToken = [string](Get-HashtableValueOrDefault -Table $candidateState -Key 'Token' -DefaultValue '')
+            if (-not [string]::IsNullOrWhiteSpace($candidateToken)) { $fallbackToken = $candidateToken; break }
+        }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($fallbackToken)) {
+        foreach ($item in @($uploadItems | Where-Object { [string]::IsNullOrWhiteSpace($_.Token) })) { $item.Token = $fallbackToken }
     }
 
     $missingTokenItems = @($uploadItems | Where-Object { [string]::IsNullOrWhiteSpace($_.Token) })

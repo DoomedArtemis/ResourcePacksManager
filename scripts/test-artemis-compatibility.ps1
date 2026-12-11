@@ -30,7 +30,7 @@ foreach ($scriptName in @('publish-modrinth.ps1', 'publish-curseforge.ps1')) {
             $component = Import-PowerShellDataFile $path
             if (-not (Test-VersionSelectorMatch $component $version $order 'component')) { continue }
             if ($component.ContainsKey($platform) -and $component[$platform].ContainsKey('Dependencies')) {
-                $expected += @(& $resolver -Dependencies $component[$platform].Dependencies -PackName $entry.Name -VersionConfig $version -VersionOrder $order)
+                $expected += @(& $resolver -Dependencies $component[$platform].Dependencies -PackName $entry.Name -VersionConfig $version -VersionOrder $order -CarryForward:($component.ContainsKey('CarryForwardVersions') -and [bool]$component.CarryForwardVersions))
             }
         }
         $actual = @(& $resolver -Dependencies $options[$platform].Dependencies -PackName $directory.Name -VersionConfig $version -VersionOrder $order)
@@ -120,9 +120,9 @@ if ($BuildSources) {
                 $present = @($owners.Keys | Where-Object { $_.StartsWith("assets/$mod/") }).Count -gt 0
                 if (-not $present) { throw "Wrong $mod assets in combined source build for $versionId." }
             }
-            # Alternative Ores has explicit version-specific file rules for Create's ore assets.
+            # Alternative Ores carries mod assets forward, so Create's ore assets reach newer versions.
             $hasCreate = @($owners.Keys | Where-Object { $_.StartsWith('assets/create/') }).Count -gt 0
-            if ($hasCreate -ne ($versionId -eq '1.20.1')) { throw "Create file rules were not applied for $versionId." }
+            if (-not $hasCreate) { throw "Create assets were not carried forward for $versionId." }
             if (-not (Test-Path (Join-Path $destination 'compatibility.txt'))) { throw "Wrong combined support notes for $versionId." }
             Write-Output "Passed source component builds, combined dependency resolution, bundled mod assets and support notes for $versionId."
         }

@@ -36,6 +36,16 @@ function Get-PackChangelogSections([string]$Text, [string]$Path = 'changelog.md'
     return $sections
 }
 
+function Get-LatestPackChangelogRelease([string]$Directory) {
+    # The release at the top of the changelog (newest first), ignoring Unreleased.
+    $path = Get-PackChangelogPath $Directory
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $null }
+    $text = [IO.File]::ReadAllText($path, [Text.Encoding]::UTF8)
+    $section = @(Get-PackChangelogSections $text $path | Where-Object { $_.Release -ine 'Unreleased' } | Select-Object -First 1)
+    if ($section.Count) { return [string]$section[0].Release }
+    return $null
+}
+
 function Read-PackReleaseChangelog([string]$Directory, [string]$Release) {
     $path = Get-PackChangelogPath $Directory
     if (-not (Test-Path -LiteralPath $path)) { throw "Changelog: missing $path. Add a ## $Release section." }

@@ -7,7 +7,7 @@ $temporaryRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
 $fixture = Join-Path $temporaryRoot ('group-build-test-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path "$fixture/scripts", "$fixture/resource_packs/example/assets/minecraft/textures/block" -Force | Out-Null
 try {
-    foreach ($name in @('build-texture-packs.ps1', 'combined-pack-support.ps1', 'archive-pack.ps1', 'publish-modrinth.ps1', 'publish-curseforge.ps1')) {
+    foreach ($name in @('build-texture-packs.ps1', 'combined-pack-support.ps1', 'pack-changelog.ps1', 'archive-pack.ps1', 'publish-modrinth.ps1', 'publish-curseforge.ps1')) {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination "$fixture/scripts/$name"
     }
     @'
@@ -26,6 +26,7 @@ try {
 }
 '@ | Set-Content -LiteralPath "$fixture/config.psd1"
     Set-Content -LiteralPath "$fixture/resource_packs/example/assets/minecraft/textures/block/example.png" -Value 'fixture'
+    Set-Content -LiteralPath "$fixture/resource_packs/example/changelog.md" -Value @('## 1.0.0', 'Fixture release.')
     Set-Content -LiteralPath "$fixture/resource_packs/example/pack.build.psd1" -Value "@{ Modrinth = @{ ProjectId = 'example'; ReleaseVersion = '1.0.0' }; CurseForge = @{ ProjectId = '123'; ReleaseVersion = '1.0.0' } }"
     & "$fixture/scripts/build-texture-packs.ps1" -ConfigPath config.psd1 -Pack example -Version all
     $root = "$fixture/build/example"
@@ -52,6 +53,9 @@ try {
     foreach ($platform in @('modrinth', 'curseforge')) {
         $output = (& "$fixture/scripts/publish-$platform.ps1" -ConfigPath config.psd1 -Pack example -Version '1.13..1.13.2' -ReleaseVersion 1.0.0 -SkipBuild 6>&1 | Out-String)
         if (($output | Select-String 'Dry run: would publish' -AllMatches).Matches.Count -ne 1 -or $output -notmatch '1\.13\.x') { throw "Grouped publishing failed: $platform $output" }
+        $plan = @{}
+        & "$fixture/scripts/publish-$platform.ps1" -ConfigPath config.psd1 -Pack example -Version '1.14,1.13.2,1.13,1.13.1' -ReleaseVersion 1.0.0 -SkipBuild -PublishPlan $plan -PrepareOnly
+        if (($plan.Items.MinecraftVersion -join ',') -ne '1.13.x,1.14') { throw "Expected an oldest-first ZIP upload plan for $platform." }
     }
     # Rebuilding one member must preserve the other members with their old content.
     Set-Content -LiteralPath "$fixture/resource_packs/example/assets/minecraft/textures/block/example.png" -Value 'changed'

@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
     [string[]]$Pack,
+    [switch]$All,
     [string[]]$Version,
     [string]$ReleaseVersion,
     [switch]$Publish,
@@ -10,7 +11,8 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-if (-not $Pack) {
+if ($All -and $Pack) { throw 'Use either -All or -Pack, not both.' }
+if (-not $All -and -not $Pack) {
     $repoRoot = Split-Path -Path $PSScriptRoot -Parent
     $config = Import-PowerShellDataFile -Path (Join-Path $repoRoot 'config/texture-pack.build.psd1')
     $availablePacks = @(Get-ChildItem -LiteralPath (Join-Path $repoRoot $config.PackRoot) -Directory | Select-Object -ExpandProperty Name)
@@ -21,16 +23,19 @@ if (-not $Pack) {
     Write-Host "Available resource packs: $(($availablePacks | Sort-Object) -join ', ')"
     $Pack = @(Read-Host 'Resource pack names (comma-separated)')
 }
-$Pack = @(($Pack -join ',').Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique)
-if (-not $Pack) { throw 'No resource pack names entered.' }
+if (-not $All) {
+    $Pack = @(($Pack -join ',').Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique)
+    if (-not $Pack) { throw 'No resource pack names entered.' }
+}
 if (-not $Version) {
     $Version = @(Read-Host 'Minecraft versions (e.g. 26.3, 1.21.4..26.3, or all)')
     if ([string]::IsNullOrWhiteSpace($Version[0])) { throw 'No Minecraft versions entered.' }
 }
 if (-not $ReleaseVersion) {
-    $ReleaseVersion = Read-Host 'Release version (e.g. 1.3.0)'
+    if ($All) { $ReleaseVersion = Read-Host 'Release version for every pack (press Enter to publish each pack''s newest changelog release)' }
+    else { $ReleaseVersion = Read-Host 'Release version (e.g. 1.3.0)' }
 }
-if ([string]::IsNullOrWhiteSpace($ReleaseVersion)) { throw 'No release version entered.' }
+if ([string]::IsNullOrWhiteSpace($ReleaseVersion) -and -not $All) { throw 'No release version entered.' }
 
 $platforms = [ordered]@{
     Modrinth = @{ Script = Join-Path $PSScriptRoot 'publish-modrinth.ps1'; Plan = @{} }
@@ -38,11 +43,14 @@ $platforms = [ordered]@{
 }
 $sharedZips = @{}
 $selection = @{
-    Pack = $Pack
     Version = $Version
-    ReleaseVersion = $ReleaseVersion
     SharedZips = $sharedZips
 }
+# Omitting -Pack makes each publisher select every pack, including Artemis Enhanced Visuals.
+if (-not $All) { $selection.Pack = $Pack }
+# Without an override each pack publishes the newest release in its own changelog.
+if (-not [string]::IsNullOrWhiteSpace($ReleaseVersion)) { $selection.ReleaseVersion = $ReleaseVersion.Trim() }
+elseif ($All) { $selection.LatestChangelogRelease = $true }
 
 foreach ($platform in $platforms.Keys) {
     $publisher = $platforms[$platform]

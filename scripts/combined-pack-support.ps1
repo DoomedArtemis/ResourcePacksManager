@@ -259,6 +259,7 @@ function Get-CombinedPublishingOptions {
             $component = Import-PowerShellDataFile -Path $path
             if (-not $component.ContainsKey($platform) -or -not $component[$platform].ContainsKey('Dependencies')) { continue }
             $configured = $true
+            $carryForward = $component.ContainsKey('CarryForwardVersions') -and [bool]$component.CarryForwardVersions
             $versions = @($Config.Versions | Where-Object {
                 Test-VersionSelectorMatch -Options $component -VersionConfig $_ -VersionOrder $order -ContextDescription "Combined component '$($entry.Name)'"
             } | ForEach-Object { $_.Id })
@@ -275,7 +276,8 @@ function Get-CombinedPublishingOptions {
                     }
                 }
                 $matching = @($Config.Versions | Where-Object {
-                    $_.Id -in $versions -and (Test-VersionSelectorMatch -Options $copy -VersionConfig $_ -VersionOrder $order -ContextDescription "Dependency in '$($entry.Name)'")
+                    $candidate = if ($carryForward) { Expand-CarryForwardDependencyVersions -Dependency $copy -VersionConfig $_ -VersionOrder $order } else { $copy }
+                    $_.Id -in $versions -and (Test-VersionSelectorMatch -Options $candidate -VersionConfig $_ -VersionOrder $order -ContextDescription "Dependency in '$($entry.Name)'")
                 } | ForEach-Object { $_.Id })
                 $copy.Versions = $matching
                 if ($matching.Count -eq 0) { continue }
@@ -288,6 +290,31 @@ function Get-CombinedPublishingOptions {
         }
     }
     return $options
+}
+
+function Expand-CarryForwardDependencyVersions {
+    # With CarryForwardVersions, a dependency listed for some Minecraft versions also applies
+    # to every newer version, so publishing sets as many relations as possible. The other
+    # selectors (ExcludeVersions, MinVersion, MaxVersion, ...) still apply to the real version.
+    param(
+        [Parameter(Mandatory = $true)][hashtable]$Dependency,
+        [Parameter(Mandatory = $true)]$VersionConfig,
+        [Parameter(Mandatory = $true)][hashtable]$VersionOrder
+    )
+
+    if (-not ($Dependency.ContainsKey('Versions') -and $Dependency.Versions)) { return $Dependency }
+    $versionId = [string]$VersionConfig.Id
+    $targetIndex = [int]$VersionOrder[$versionId]
+    $listed = @($Dependency.Versions | ForEach-Object { [string]$_ })
+    if ($versionId -in $listed) { return $Dependency }
+    $hasEarlier = $false
+    foreach ($candidate in $listed) {
+        if ($VersionOrder.ContainsKey($candidate) -and [int]$VersionOrder[$candidate] -lt $targetIndex) { $hasEarlier = $true; break }
+    }
+    if (-not $hasEarlier) { return $Dependency }
+    $copy = @{} + $Dependency
+    $copy.Versions = @($listed) + @($versionId)
+    return $copy
 }
 
 function Get-CombinedPackDirectories {
@@ -484,11 +511,14 @@ function Merge-IdenticalPackBuilds {
 
 function Merge-PackUploadItems {
     param([object[]]$Items, $Config)
-    $groups = @{}
-    foreach ($item in $Items) {
+    $versionOrder = Get-VersionOrderLookup -Config $Config
+    $groups = [ordered]@{}
+    # Insertion order puts each ZIP at the oldest version it will publish for.
+    $sortedItems = $Items | Sort-Object -Property { $versionOrder[$_.MinecraftVersion] }, PackName
+    foreach ($item in $sortedItems) {
         $deps = ConvertTo-Json -InputObject @($item.Dependencies) -Depth 20 -Compress
         $key = "$($item.PackName)|$($item.ProjectId)|$($item.ReleaseVersion)|$($item.ZipPath)|$deps"
-        if (-not $groups.ContainsKey($key)) { $groups[$key] = New-Object 'Collections.Generic.List[object]' }
+        if (-not $groups.Contains($key)) { $groups[$key] = New-Object 'Collections.Generic.List[object]' }
         $groups[$key].Add($item)
     }
     foreach ($group in $groups.Values) {

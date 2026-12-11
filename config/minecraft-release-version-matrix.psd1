@@ -1,5 +1,5 @@
 ﻿@{
-    GeneratedAtUtc = '2026-06-30T19:07:55.9363643Z'
+    GeneratedAtUtc = '2026-12-11T10:18:09.2169577Z'
     Source = 'Official Mojang version manifest plus official release jars/mappings'
     BaselineExclusive = '1.12.2'
     Versions = @(
@@ -307,6 +307,12 @@
             Id = '26.3'
             Enabled = $true
             PackFormat = @{ major = 97; minor = 1 }
+            EmitSupportedFormats = $true
+        }
+        @{
+            Id = '26.4'
+            Enabled = $true
+            PackFormat = @{ major = 104; minor = 0 }
             EmitSupportedFormats = $true
         }
     )

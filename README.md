@@ -707,6 +707,38 @@ File variants replace one source file with another for selected versions:
 
 Variants are useful when a version needs different JSON, textures, or models while preserving the same output path.
 
+#### Carrying mod assets forward
+
+Set `CarryForwardVersions = $true` in `pack.build.psd1` so a build for a newer Minecraft
+version keeps every mod's newest assets instead of dropping the mod until someone adds
+that version to its `Versions` lists. `alternative_ores` uses it, so a 26.4 ZIP contains
+everything the 26.3 ZIP does, and the 26.2, 26.3 and 26.4 ZIPs hold the same mod assets.
+
+For each asset namespace (one mod), the builder finds the newest version at or below the
+build target that any `FileRules` entry lists in `Versions`. `Versions` lists on rules and
+`FileVariants` are then tested against that version, so the mod's newest assets and
+newest variants apply. Files the mod dropped in that version (not listed for it) stay
+out, and namespaces whose rules list no versions are unaffected. `MinVersion`,
+`MaxVersion`, `AfterVersion`, `BeforeVersion` and `ExcludeVersions` still use the real
+build version: use `MaxVersion` on a rule to stop carrying it forward, and `MinVersion`
+or `BeforeVersion` for Minecraft format limits such as the legacy lighting models. A mod
+is never carried backwards: a mod first listed for 26.3 is not added to a 26.2 ZIP.
+Run `scripts/test-carry-forward-versions.ps1` to check the behaviour.
+
+The same option applies to publishing. A `Modrinth.Dependencies` or `CurseForge.Dependencies`
+entry listed for some Minecraft versions is also set for every newer version, so a 26.4
+upload relates to every mod that an earlier version did, instead of only the exact
+versions in each `Versions` list. A dependency is never carried backwards, and
+`ExcludeVersions`, `MinVersion`, `MaxVersion`, `AfterVersion` and `BeforeVersion` still
+apply to the real version (add `MaxVersion` to stop a relation carrying on). Artemis
+Enhanced Visuals inherits the carried relations from each component that enables the
+option. Run `scripts/test-carry-forward-dependencies.ps1` to check it.
+
+Note that this works from the lists alone: a mod that dropped a block while the mod itself
+is still listed for the target version (not just earlier versions) is handled, but a mod
+version with *no* matching assets at all (for example AE2 releases without ores) still
+receives its earlier assets. They are inert, since the blocks do not exist.
+
 Large generated rule sets can be stored in a JSON file inside the pack. Set `FileOptionsPath` in `pack.build.psd1` to that file's relative path; its `FileRules` and `FileVariants` arrays are appended to the inline rules. Other option names are rejected.
 
 ## Build Output
@@ -848,8 +880,12 @@ Other shared configurations:
 - `Publish Selected Resource Packs to CurseForge`
 - `Dry Run Selected Resource Packs to Both Platforms`
 - `Publish Selected Resource Packs to Both Platforms`
+- `Dry Run All Resource Packs to Both Platforms`
+- `Publish All Resource Packs to Both Platforms`
 
 The combined actions use one pack, Minecraft version, and release version selection for both platforms. The dry run previews existing ZIPs from the archive or build directory. The publish action builds missing ZIPs, prepares both upload plans, and asks for one confirmation before uploading.
+
+The `All` variants run `scripts/publish-resource-packs.ps1 -All`, which selects every pack, including Artemis Enhanced Visuals, instead of asking for names. They still ask for the Minecraft versions. Entering a release version applies it to every pack; pressing Enter at that prompt (or passing `-LatestChangelogRelease` to either publisher) publishes each pack's newest release from its own `changelog.md`, ignoring `Unreleased`. Packs with a platform disabled are skipped on that platform, and each platform still prompts for a project ID the first time a pack is published there.
 
 These configurations run the repository's PowerShell scripts. Build prompts follow the table above; publishing configurations prompt for their configured pack, version, project, release version, and token inputs.
 
@@ -1075,6 +1111,8 @@ Without version selectors, the dependency applies to every uploaded Minecraft ve
 Better Candles uses the example above: Dye Depot is optional because the pack works without the mod. The relation is included only on its 1.20.1 and 1.21.1 uploads. Dry runs print the selected relations, including an empty list when none match. When `Dependencies` is present, the uploader explicitly sends that version's relations (even if empty); when absent, it leaves relations unspecified, preserving the existing publishing behavior. Identical matching entries are deduplicated by project ID (or slug when no ID is provided); conflicting types for the same identifier fail before upload. Use the same identifier consistently across entries for a project.
 
 Dependency settings affect new uploads. Existing files and uploads skipped by local duplicate detection are not updated. See the [CurseForge Upload API](https://support.curseforge.com/support/solutions/articles/9000197321-curseforge-upload-api) for the relation format.
+
+Project IDs are remembered in the same ignored local state files as soon as you enter them, even on a dry run or a cancelled upload, and are only requested for packs that have no saved ID, no `ProjectId` in `pack.build.psd1`, and at least one selected Minecraft version. A pack with no saved token reuses the token saved for another pack on that platform.
 
 Publishing requires a CurseForge API token. The token can come from `-PromptForToken`, the `CURSEFORGE_TOKEN` environment variable, or the ignored local state file at `config/curseforge.local.psd1`.
 

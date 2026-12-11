@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string[]]$Version = @('1.13', '1.15.1', '1.15.2', '1.16.5', '1.18.2', '1.21.1', '1.21.2', '26.2', '26.3'))
+param([string[]]$Version = @('1.13', '1.15.1', '1.15.2', '1.16.5', '1.18.2', '1.21.1', '1.21.2', '26.2', '26.3', '26.4'))
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'combined-pack-support.ps1')

@@ -19,6 +19,7 @@ param(
     [AllowEmptyString()][string]$Changelog,
     [string]$ChangelogFile,
     [switch]$PromptForReleaseVersion,
+    [switch]$LatestChangelogRelease,
     [Alias('UploadVersion')][string]$ReleaseVersion,
     [string]$ArchiveRoot = 'archive',
     [string]$LocalModrinthStatePath = 'config/modrinth.local.psd1',
@@ -554,6 +555,26 @@ function Save-LocalModrinthPackState {
     Write-LocalModrinthState -State $State -StatePath $StatePath
 }
 
+function Save-LocalModrinthProjectReference {
+    # Remember a project ID as soon as it is entered, keeping any saved token and publish history,
+    # so a dry run or cancelled upload does not lose it.
+    param(
+        [Parameter(Mandatory = $true)][hashtable]$State,
+        [Parameter(Mandatory = $true)][string]$StatePath,
+        [Parameter(Mandatory = $true)][string]$PackName,
+        [Parameter(Mandatory = $true)][string]$ProjectId
+    )
+
+    $existing = Get-LocalModrinthPackState -State $State -PackName $PackName
+    $updated = @{} + $existing
+    $updated.ProjectId = $ProjectId
+    if (-not $updated.ContainsKey('Token')) { $updated.Token = '' }
+    $updated.UpdatedAt = [System.DateTimeOffset]::UtcNow.ToString('o')
+    if (-not $State.ContainsKey('Projects')) { $State.Projects = @{} }
+    $State.Projects[$PackName] = $updated
+    Write-LocalModrinthState -State $State -StatePath $StatePath
+}
+
 function Get-PackDirectories {
     param(
         [Parameter(Mandatory = $true)][string]$RepoRoot,
@@ -722,7 +743,8 @@ function Get-ModrinthDependencies {
         [AllowEmptyCollection()][object[]]$Dependencies,
         [Parameter(Mandatory = $true)][string]$PackName,
         [Parameter(Mandatory = $true)]$VersionConfig,
-        [Parameter(Mandatory = $true)][hashtable]$VersionOrder
+        [Parameter(Mandatory = $true)][hashtable]$VersionOrder,
+        [switch]$CarryForward
     )
 
     $types = @('required', 'optional', 'incompatible', 'embedded')
@@ -763,6 +785,7 @@ function Get-ModrinthDependencies {
                 }
             }
         }
+        if ($CarryForward) { $dependency = Expand-CarryForwardDependencyVersions -Dependency $dependency -VersionConfig $VersionConfig -VersionOrder $VersionOrder }
         if (-not (Test-VersionSelectorMatch -Options $dependency -VersionConfig $VersionConfig -VersionOrder $VersionOrder -ContextDescription $context)) { continue }
         $relation = [ordered]@{ project_id = $null; version_id = $null; file_name = $null; dependency_type = $type }
         if ($projectId) { $relation.project_id = $projectId }
@@ -1175,7 +1198,12 @@ if ($PrepareOnly -or $null -eq $PublishPlan) {
             if (-not $PromptForProject -and -not [string]::IsNullOrWhiteSpace($modrinth.ProjectId)) {
                 continue
             }
+            # Nothing would be uploaded for a pack that has no selected Minecraft versions.
+            if (@(Get-PackSelectedVersions -PackDirectory $packDirectory -Config $config -GloballySelectedVersions $selectedVersions).Count -eq 0) {
+                continue
+            }
             $projectOverrides[$packDirectory.Name] = Read-RequestedModrinthProjectReference -PackName $packDirectory.Name -DefaultProjectReference ([string]$modrinth.ProjectId)
+            Save-LocalModrinthProjectReference -State $localModrinthState -StatePath $localModrinthStateFullPath -PackName $packDirectory.Name -ProjectId ([string]$projectOverrides[$packDirectory.Name])
         }
     }
 
@@ -1192,6 +1220,11 @@ if ($PrepareOnly -or $null -eq $PublishPlan) {
         }
         if ($releaseVersionOverride) {
             $modrinth.ReleaseVersion = $releaseVersionOverride
+        }
+        elseif ($LatestChangelogRelease) {
+            # Each pack publishes the newest release in its own changelog.
+            $latestRelease = Get-LatestPackChangelogRelease -Directory $packDirectory.FullName
+            if ($latestRelease) { $modrinth.ReleaseVersion = $latestRelease }
         }
 
         $savedPackState = Get-LocalModrinthPackState -State $localModrinthState -PackName $packDirectory.Name
@@ -1259,7 +1292,7 @@ if ($PrepareOnly -or $null -eq $PublishPlan) {
                 Featured = $modrinth.Featured
                 Loaders = @($modrinth.Loaders)
                 DependenciesConfigured = $modrinth.DependenciesConfigured
-                Dependencies = @(Get-ModrinthDependencies -Dependencies $modrinth.Dependencies -PackName $packDirectory.Name -VersionConfig $versionConfig -VersionOrder (Get-VersionOrderLookup -Config $config))
+                Dependencies = @(Get-ModrinthDependencies -Dependencies $modrinth.Dependencies -PackName $packDirectory.Name -VersionConfig $versionConfig -VersionOrder (Get-VersionOrderLookup -Config $config) -CarryForward:($packOptions.ContainsKey('CarryForwardVersions') -and [bool]$packOptions.CarryForwardVersions))
                 ZipPath = $zipPath
                 ZipSource = ''
                 Token = ''
@@ -1312,6 +1345,20 @@ if ($PrepareOnly -or $null -eq $PublishPlan) {
         }
     }
 
+    # A pack that has never been published has no saved token of its own. Reuse the token
+    # already saved for any other pack on this platform instead of asking for it again.
+    $fallbackToken = ''
+    if ($localModrinthState.ContainsKey('Projects')) {
+        foreach ($projectName in @($localModrinthState.Projects.Keys | Sort-Object)) {
+            $candidateState = ConvertTo-Hashtable -InputObject $localModrinthState.Projects[$projectName]
+            $candidateToken = [string](Get-HashtableValueOrDefault -Table $candidateState -Key 'Token' -DefaultValue '')
+            if (-not [string]::IsNullOrWhiteSpace($candidateToken)) { $fallbackToken = $candidateToken; break }
+        }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($fallbackToken)) {
+        foreach ($item in @($uploadItems | Where-Object { [string]::IsNullOrWhiteSpace($_.Token) })) { $item.Token = $fallbackToken }
+    }
+
     $missingTokenItems = @($uploadItems | Where-Object { [string]::IsNullOrWhiteSpace($_.Token) })
     if ($PromptForToken -and $missingTokenItems.Count -gt 0) {
         $token = Read-PlainTextSecret -Prompt 'Enter Modrinth token'
@@ -1347,6 +1394,7 @@ if ($Publish -and -not $Yes) {
 $shouldReadRemote = $Publish -or $CheckRemote
 $existingVersionsByProject = @{}
 $resolvedProjectIds = @{}
+$unreadableProjects = @{}
 if ($shouldReadRemote) {
     foreach ($projectId in @($uploadItems | Select-Object -ExpandProperty ProjectId -Unique)) {
         $projectItems = @($uploadItems | Where-Object { $_.ProjectId -eq $projectId })
@@ -1363,6 +1411,11 @@ if ($shouldReadRemote) {
             }
             $existingVersionsByProject[$projectId] = $lookup
         }
+        catch {
+            # One unreadable project (for example a wrong slug) must not stop the other packs.
+            $unreadableProjects[$projectId] = $_.Exception.Message
+            Write-Warning "Skipping Modrinth project '$projectId' for $((@($projectItems | ForEach-Object { $_.PackName } | Select-Object -Unique)) -join ', '): $($_.Exception.Message) Set its real Modrinth project ID or slug (Modrinth.ProjectId in pack.build.psd1, or run with -PromptForProject)."
+        }
         finally {
             $client.Dispose()
         }
@@ -1372,6 +1425,16 @@ if ($shouldReadRemote) {
 $summary = New-Object System.Collections.Generic.List[object]
 
 foreach ($item in $uploadItems) {
+    if ($unreadableProjects.ContainsKey($item.ProjectId)) {
+        $summary.Add([pscustomobject]@{
+            Pack = $item.PackName
+            MinecraftVersion = $item.MinecraftVersion
+            VersionNumber = $item.VersionNumber
+            ZipSource = $item.ZipSource
+            Action = 'failed'
+        }) | Out-Null
+        continue
+    }
     if ($null -ne $SharedZips -and $SharedZips.ContainsKey($item.ZipPath)) {
         $item.ZipPath = [string]$SharedZips[$item.ZipPath].Path
         $item.ZipSource = 'archive'

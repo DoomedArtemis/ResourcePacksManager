@@ -545,11 +545,15 @@ function Test-VersionSelectorMatch {
         [Parameter(Mandatory = $true)][hashtable]$Options,
         [Parameter(Mandatory = $true)]$VersionConfig,
         [Parameter(Mandatory = $true)][hashtable]$VersionOrder,
-        [Parameter(Mandatory = $true)][string]$ContextDescription
+        [Parameter(Mandatory = $true)][string]$ContextDescription,
+        # When supplied, 'Versions' lists are tested against this version instead of the
+        # target version (empty means no listed version applies). Used for carry-forward.
+        [AllowEmptyString()][string]$ReferenceVersionId
     )
 
     $versionId = [string]$VersionConfig.Id
     $versionIndex = [int]$VersionOrder[$versionId]
+    $listVersionId = if ($PSBoundParameters.ContainsKey('ReferenceVersionId')) { $ReferenceVersionId } else { $versionId }
 
     if ($Options.ContainsKey('Versions') -and $Options.Versions) {
         $lookup = @{}
@@ -559,7 +563,7 @@ function Test-VersionSelectorMatch {
             $lookup[$normalizedVersionId] = $true
         }
 
-        if (-not $lookup.ContainsKey($versionId)) {
+        if (-not $lookup.ContainsKey($listVersionId)) {
             return $false
         }
     }
@@ -1081,7 +1085,7 @@ function New-PackPathRuleIndex {
         if ($Variants -and [string]::IsNullOrWhiteSpace([string](Get-HashtableValueOrDefault -Table $options -Key 'SourcePath' -DefaultValue ''))) {
             throw "$ContextDescription Path '$rulePath' is missing a non-empty 'SourcePath'."
         }
-        $entry = [pscustomobject]@{ Ordinal = $ordinal; Path = $rulePath; Options = $options; VersionMatches = $null }
+        $entry = [pscustomobject]@{ Ordinal = $ordinal; Path = $rulePath; Options = $options; VersionMatches = $null; ReferenceMatches = @{} }
         $ordinal++
         $table = if ($rulePath.EndsWith('/')) { $prefixes } else { $exact }
         if (-not $table.ContainsKey($rulePath)) { $table[$rulePath] = New-Object System.Collections.Generic.List[object] }
@@ -1117,6 +1121,78 @@ function Get-PackPathRuleMatches {
     foreach ($ordinal in @($matches.Keys | Sort-Object)) { $matches[$ordinal] }
 }
 
+function Get-NamespaceVersionLists {
+    # Per asset namespace (usually one mod), every version that any FileRule lists for it.
+    param([Parameter(Mandatory = $true)]$RuleIndex, [Parameter(Mandatory = $true)][hashtable]$VersionOrder)
+
+    $lists = @{}
+    foreach ($table in @($RuleIndex.Exact, $RuleIndex.Prefixes)) {
+        foreach ($entries in $table.Values) {
+            foreach ($entry in $entries) {
+                if ($entry.Path -notmatch '^assets/([^/]+)/') { continue }
+                if (-not ($entry.Options.ContainsKey('Versions') -and $entry.Options.Versions)) { continue }
+                $namespace = $Matches[1]
+                if (-not $lists.ContainsKey($namespace)) { $lists[$namespace] = New-Object System.Collections.Generic.SortedSet[int] }
+                foreach ($candidate in @($entry.Options.Versions)) {
+                    if ($VersionOrder.ContainsKey([string]$candidate)) { $null = $lists[$namespace].Add([int]$VersionOrder[[string]$candidate]) }
+                }
+            }
+        }
+    }
+    return $lists
+}
+
+function Get-CarryForwardReferenceVersion {
+    # The newest version at or below the target that the file's mod (asset namespace) lists.
+    # Returns $null when the mod lists versions but all are newer than the target, and the
+    # target itself when the namespace lists no versions (nothing to carry forward).
+    param(
+        [Parameter(Mandatory = $true)][hashtable]$NamespaceVersions,
+        [Parameter(Mandatory = $true)][string[]]$RulePaths,
+        [Parameter(Mandatory = $true)][string]$VersionId,
+        [Parameter(Mandatory = $true)][hashtable]$VersionOrder,
+        [Parameter(Mandatory = $true)][string[]]$VersionIdsByOrder
+    )
+
+    $namespace = $null
+    foreach ($path in $RulePaths) {
+        if ($path -match '^assets/([^/]+)/') { $namespace = $Matches[1]; break }
+    }
+    if (-not $namespace -or -not $NamespaceVersions.ContainsKey($namespace)) { return $VersionId }
+
+    $targetIndex = [int]$VersionOrder[$VersionId]
+    $best = -1
+    foreach ($index in $NamespaceVersions[$namespace]) {
+        if ($index -le $targetIndex) { $best = $index } else { break }
+    }
+    if ($best -lt 0) { return $null }
+    return $VersionIdsByOrder[$best]
+}
+
+function Test-PackRuleEntryMatch {
+    param(
+        [Parameter(Mandatory = $true)]$Entry,
+        [Parameter(Mandatory = $true)]$VersionConfig,
+        [Parameter(Mandatory = $true)][hashtable]$VersionOrder,
+        [Parameter(Mandatory = $true)][string]$ContextDescription,
+        [AllowNull()][AllowEmptyString()][string]$ReferenceVersionId,
+        [switch]$UseReference
+    )
+
+    if (-not $UseReference) {
+        if ($null -eq $Entry.VersionMatches) {
+            $Entry.VersionMatches = Test-VersionSelectorMatch -Options $Entry.Options -VersionConfig $VersionConfig -VersionOrder $VersionOrder -ContextDescription $ContextDescription
+        }
+        return [bool]$Entry.VersionMatches
+    }
+
+    $key = [string]$ReferenceVersionId
+    if (-not $Entry.ReferenceMatches.ContainsKey($key)) {
+        $Entry.ReferenceMatches[$key] = Test-VersionSelectorMatch -Options $Entry.Options -VersionConfig $VersionConfig -VersionOrder $VersionOrder -ContextDescription $ContextDescription -ReferenceVersionId $key
+    }
+    return [bool]$Entry.ReferenceMatches[$key]
+}
+
 function Get-PackInputFiles {
     param(
         [Parameter(Mandatory = $true)]$PackDirectory,
@@ -1140,10 +1216,21 @@ function Get-PackInputFiles {
         $fileVariants = @($packOptions.FileVariants)
     }
     $versionOrder = Get-VersionOrderLookup -Config $Config
+    $carryForward = $false
+    if ($packOptions.ContainsKey('CarryForwardVersions')) {
+        if ($packOptions.CarryForwardVersions -isnot [bool]) { throw "Pack '$($PackDirectory.Name)' CarryForwardVersions must be `$true or `$false." }
+        $carryForward = [bool]$packOptions.CarryForwardVersions
+    }
 
     $contextPrefix = "Pack '$($PackDirectory.Name)' inside $([string]$Config.PackBuildConfigFile)"
     $ruleIndex = New-PackPathRuleIndex -Rules $fileRules -ContextDescription "$contextPrefix FileRules"
     $variantIndex = New-PackPathRuleIndex -Rules $fileVariants -ContextDescription "$contextPrefix FileVariants" -Variants
+    $namespaceVersions = @{}
+    $versionIdsByOrder = @()
+    if ($carryForward) {
+        $namespaceVersions = Get-NamespaceVersionLists -RuleIndex $ruleIndex -VersionOrder $versionOrder
+        $versionIdsByOrder = @($versionOrder.Keys | Sort-Object { [int]$versionOrder[$_] })
+    }
     $inputFiles = New-Object System.Collections.Generic.List[object]
 
     $definitions = @(
@@ -1271,14 +1358,21 @@ function Get-PackInputFiles {
     foreach ($inputFile in @($inputFiles | Sort-Object Priority, SourcePath)) {
         $selectedInputFile = $inputFile
 
+        # With CarryForwardVersions, 'Versions' lists are read as "from the newest listed
+        # version at or below the target": a file listed for 26.3 still applies to 26.4.
+        # Min/Max/After/Before/Exclude selectors keep using the target version.
+        $referenceVersionId = [string]$VersionConfig.Id
+        $carryReference = $false
+        if ($carryForward) {
+            $referenceVersionId = [string](Get-CarryForwardReferenceVersion -NamespaceVersions $namespaceVersions -RulePaths $inputFile.RulePaths -VersionId ([string]$VersionConfig.Id) -VersionOrder $versionOrder -VersionIdsByOrder $versionIdsByOrder)
+            $carryReference = $true
+        }
+
         if ($fileVariants.Count -gt 0) {
             $matchingVariants = New-Object System.Collections.Generic.List[hashtable]
 
             foreach ($entry in @(Get-PackPathRuleMatches -Index $variantIndex -Paths $inputFile.RulePaths)) {
-                if ($null -eq $entry.VersionMatches) {
-                    $entry.VersionMatches = Test-VersionSelectorMatch -Options $entry.Options -VersionConfig $VersionConfig -VersionOrder $versionOrder -ContextDescription "$contextPrefix FileVariants Path '$($entry.Path)'"
-                }
-                if ($entry.VersionMatches) { $matchingVariants.Add($entry.Options) }
+                if (Test-PackRuleEntryMatch -Entry $entry -VersionConfig $VersionConfig -VersionOrder $versionOrder -ContextDescription "$contextPrefix FileVariants Path '$($entry.Path)'" -ReferenceVersionId $referenceVersionId -UseReference:$carryReference) { $matchingVariants.Add($entry.Options) }
             }
 
             if ($matchingVariants.Count -gt 1) {
@@ -1314,10 +1408,7 @@ function Get-PackInputFiles {
 
         $includeForVersion = $false
         foreach ($entry in $matchingRules) {
-            if ($null -eq $entry.VersionMatches) {
-                $entry.VersionMatches = Test-VersionSelectorMatch -Options $entry.Options -VersionConfig $VersionConfig -VersionOrder $versionOrder -ContextDescription "$contextPrefix FileRules Path '$($entry.Path)'"
-            }
-            if ($entry.VersionMatches) {
+            if (Test-PackRuleEntryMatch -Entry $entry -VersionConfig $VersionConfig -VersionOrder $versionOrder -ContextDescription "$contextPrefix FileRules Path '$($entry.Path)'" -ReferenceVersionId $referenceVersionId -UseReference:$carryReference) {
                 $includeForVersion = $true
                 break
             }

@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string[]]$Version = @('1.13', '1.17', '1.19', '1.20', '1.21.1', '1.21.4', '26.3'))
+param([string[]]$Version = @('1.13', '1.17', '1.19', '1.20', '1.21.1', '1.21.4', '26.3', '26.4'))
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'combined-pack-support.ps1')
 Add-Type -AssemblyName System.IO.Compression.FileSystem

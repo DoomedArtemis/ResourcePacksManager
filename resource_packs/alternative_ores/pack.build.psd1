@@ -9,6 +9,8 @@
             @{ text = 'Artemis'; color = 'gold' }
         )
     }
+    # Mod assets carry forward: a mod listed for 26.3 is still included when building 26.4.
+    CarryForwardVersions = $true
     FileOptionsPath = 'variants/ore-versions.json'
     Compatibility = @{
         eternal_starlight = @{

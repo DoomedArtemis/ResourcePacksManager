@@ -8,9 +8,9 @@
             <TabSessionState>
               <option name="projectPath" value="C:\Users\grego\Documents\IdeaProjects\Resource-Packs-Manager" />
               <option name="provider" value="claude" />
-              <option name="sessionId" value="57b009a6-05ad-48c0-946d-962191887fc1" />
+              <option name="sessionId" value="b6da18e8-5dc0-4212-b09f-cc2ad3e3b201" />
               <option name="cwd" value="C:\Users\grego\Documents\IdeaProjects\Resource-Packs-Manager" />
-              <option name="model" value="claude-sonnet-5[1m]" />
+              <option name="model" value="claude-sonnet-5-5[1m]" />
               <option name="permissionMode" value="auto" />
               <option name="claudeSupplierId" value="__cli_login__" />
               <option name="codexSupplierId" value="__session_supplier_unavailable__" />
